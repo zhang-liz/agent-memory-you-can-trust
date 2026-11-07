@@ -13,3 +13,4 @@ data/private/
 .ledger.json
 users.cloud.acl
 results_scale.json.local
+results_scale.json

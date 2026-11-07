@@ -14,6 +14,19 @@ Checked on FalkorDB 6.0.4 (falkordb-py 1.8.1), scratch graphs deleted after:
 - Read-only login: `~user_c* ~store_catalog -@all +graph.ro_query +info +ping`. Without `+info` the Python client cannot connect ("no permissions to run the 'info' command"). With it: reads user_c* and the catalog; write, GRAPH.LIST and other graphs are refused. Tested through the Python client (`scripts_load_store.py`).
 - `docker compose` with `REDIS_ARGS=--aclfile` and a read-only mounted `users.acl` starts on a new empty volume; data and logins survive `docker compose down` and `up`.
 
+## Scale load on a laptop (2026-11-07, Q&A only, not on stage)
+
+FalkorDB 6.0.4 in Docker with 7.7 GB, 8 loader threads. `used_memory` from INFO.
+
+| Customer graphs | Load time | Memory | `--check` |
+|---|---|---|---|
+| 10,000 | 6.7 s | 1.71 GB | pass: one deleted, Alice's swap answer unchanged |
+| 30,000 | 13.3 s (20,000 new) | 5.27 GB | pass |
+
+About 176 KB per customer graph, in a straight line. 100,000 needs about 18 GB, so it does not
+fit the laptop's Docker. The 100,000+ load runs on the 32 GB cloud machine. Trimmed back to
+2,000 graphs after the test.
+
 ## Naive baseline, real run (2026-11-07, `steps/0_naive.py`, gpt-5.4-mini, ledger $0.007)
 Order tools only, no memory tools, three chats on a fresh Alice:
 - chat 2: "Got it — I'll note that Maya is a medium now." Nothing was saved (no write tool exists).
