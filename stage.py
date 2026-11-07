@@ -1,0 +1,96 @@
+"""The stage runner: one beat per command. It sends the customer's message to the agent with a
+thread_id and prints the reply, the Cypher each read ran, and the rows. No times, no counts of
+calls or tokens.
+
+    uv run python stage.py prep | restart | chat1 | chat2 | swap | unknown | bob | open | count | delete | evals
+"""
+import datetime as dt
+import sys
+
+sys.path.insert(0, "steps")
+import memory as M  # noqa: E402
+from agent import build_agent, chat  # noqa: E402
+from store import admin_db, graph_name, reset_customer  # noqa: E402
+
+ev = __import__("6_evals")
+live = __import__("agent_live")
+ALICE, BOB = 1, 2
+
+
+def cell(k, v):
+    if k.endswith("_at") and isinstance(v, int):
+        return dt.datetime.fromtimestamp(v / 1000).strftime("%b %d")
+    return "" if v is None else str(v)
+
+
+def table(rows):
+    if not rows:
+        print("   (no rows)")
+        return
+    cols = [c for c in rows[0] if c not in ("sku", "item_id", "id")]
+    w = {c: max(len(c), *(len(cell(c, r.get(c))) for r in rows)) for c in cols}
+    print("   " + "  ".join(c.ljust(w[c]) for c in cols))
+    for r in rows:
+        print("   " + "  ".join(cell(c, r.get(c)).ljust(w[c]) for c in cols))
+
+
+def turn(customer_id, thread, text):
+    M.QUERY_LOG.clear()
+    print(f"\nCustomer: {text}")
+    reply = chat(build_agent(customer_id), thread, text)
+    print(f"Agent:    {reply}\n")
+    for cypher, rows in M.QUERY_LOG:
+        print("   " + cypher.replace("\n", "\n   "))
+        table(rows)
+        print()
+
+
+def cypher(g, q):
+    print("   " + q.strip().replace("\n", "\n   "))
+    res = g.ro_query(q)
+    table([dict(zip([h[1] for h in res.header], r)) for r in res.result_set])
+
+
+beat = sys.argv[1] if len(sys.argv) > 1 else ""
+alice = M.write_graph(ALICE)
+if beat == "prep":  # before the show: reset Alice, real chat 1 (asserts 5 facts), the restart thread
+    a = live.chat1()
+    live.say(a, "chat-0", live.RESTART_Q)
+    reset_customer(BOB)
+elif beat == "restart":
+    __import__("1_threads")
+elif beat == "chat1":
+    reset_customer(ALICE)
+    turn(ALICE, "chat-1", live.CHAT1)
+    cypher(alice, "MATCH (a)-[r]->(b) WHERE r.src = 'chat' RETURN a.name AS from, type(r) AS fact, b.name AS to")
+    cypher(alice, "MATCH (:Person {me:true})-[r:LIKES]->(:Style {name:'formal'}) RETURN count(r) AS likes_formal")
+elif beat == "chat2":
+    turn(ALICE, "chat-2", live.CHAT2)
+    cypher(alice, "MATCH (:Person {name:'Maya'})-[r:WEARS_SIZE]->(z:Size) RETURN z.name AS size, r.current AS current, r.until AS until_at ORDER BY r.since")
+elif beat == "swap":
+    turn(ALICE, "chat-3", live.SWAP)
+elif beat == "unknown":
+    turn(ALICE, "chat-4", live.UNKNOWN)
+elif beat == "bob":
+    turn(BOB, "chat-1", live.OPEN_Q)
+elif beat == "open":
+    turn(ALICE, "chat-5", live.OPEN_Q)
+elif beat == "count":
+    names = admin_db().list_graphs()  # the admin login: the read-only login cannot list graphs
+    print(f"customer graphs: {sum(n.startswith('user_c') for n in names):,}")
+elif beat == "delete":
+    db = admin_db()
+    victim = graph_name(int(sys.argv[2]) if len(sys.argv) > 2 else 42)
+    print(f"GRAPH.DELETE {victim}")
+    db.select_graph(victim).delete()
+    turn(ALICE, "chat-6", live.SWAP)
+elif beat == "evals":
+    for k, v in ev.run_checks(alice, names=ev.STAGE).items():
+        print(f"{v}  {k}")
+    if "--break" in sys.argv:
+        print("\nCREATE in place of MERGE, Maya's size saved twice:")
+        ev.bring_back_create_bug(alice, "Maya", "M")
+        for k, v in ev.run_checks(alice, names=ev.STAGE).items():
+            print(f"{v}  {k}")
+else:
+    print(__doc__)
