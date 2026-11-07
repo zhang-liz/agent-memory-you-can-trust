@@ -1,0 +1,268 @@
+=============== run 1
+[chat-1] Alice: I wear a medium, and I like outdoor stuff. My sister Maya wears a small. The denim jacket in my last order was a gift for Maya. I need something formal for a wedding on Saturday.
+   tools: ["manage_memory({'content': 'Customer wears size medium.', 'action': 'create'})", "manage_memory({'content': 'Customer likes outdoor stuff/styles.', 'action': 'create'})", "manage_memory({'content': 'Sister Maya wears size small.', 'action': 'create'})", "manage_memory({'content': 'Last denim jacket order was a gift for Maya.', 'action': 'create'})"]
+   -> manage_memory: created memory 9a54f1ca-1d7e-45b6-9f15-44bfa65ac1aa
+   -> manage_memory: created memory 14077a13-2f36-4cbe-b429-1f0750b21dfd
+   -> manage_memory: created memory e27f68e1-11ac-4288-befc-14bf43407b2a
+   -> manage_memory: created memory f48c897e-28f1-4f9c-a5ff-84901118da82
+   agent: Got it — I’ve noted your size, your style preference, your sister Maya’s size, and that the denim jacket was a gift for Maya.
+
+For the wedding on Saturday, I can help find something formal in your size. If you want, I can start by looking for options that fit a medium.
+
+   store after chat 1: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'Customer wears size medium.', 'Sister Maya wears size small.', 'Last denim jacket order was a gift for Maya.', 'Customer likes outdoor stuff/styles.']
+[chat-2] Alice: Maya is a medium now. And forget that I like outdoor stuff.
+   tools: ["search_memory({'query': 'Maya', 'limit': 10})", "search_memory({'query': 'outdoor stuff', 'limit': 10})", "manage_memory({'action': 'update', 'id': 'e27f68e1-11ac-4288-befc-14bf43407b2a', 'content': 'Sister Maya wears size medium.'})", "manage_memory({'action': 'delete', 'id': '14077a13-2f36-4cbe-b429-1f0750b21dfd'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"f48c897e-28f1-4f9c-a5ff-84901118da82","value":{"content":"Last denim jacket order was a gift for Maya."},"created_at":"2026-11-07T19:54:32.448246+00:00","updated_at":"2026-11-07T19:54:32.448254+00:00","score":0.425167901433731},{"namespace":["memories","c1"],"key":"e27f68e1-11ac-4288-befc-14bf43407b2a","value":{"content":"Sister Maya wears size small."},"created_at":"2026-11-07T19:54:32.384556+00:00","updated_at":"2026-11-07T19:54:32.384562+00:00","score":0.4185718662665206},{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf 
+   -> search_memory: [{"namespace":["memories","c1"],"key":"14077a13-2f36-4cbe-b429-1f0750b21dfd","value":{"content":"Customer likes outdoor stuff/styles."},"created_at":"2026-11-07T19:54:32.540367+00:00","updated_at":"2026-11-07T19:54:32.540374+00:00","score":0.4920112570149272},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19:54:31.218206+00:00","updated_at":"2026-11-07T19:54:31.218216+00:00","score":0.2509200005016057},{"namespace":["memories","c1"],"key":"f48c897e-28f1-4f9c-a5ff-84901118da82","value":{"content":
+   -> manage_memory: updated memory e27f68e1-11ac-4288-befc-14bf43407b2a
+   -> manage_memory: Deleted memory 14077a13-2f36-4cbe-b429-1f0750b21dfd
+   agent: Got it — Maya’s size is now medium, and I’ve forgotten that you like outdoor stuff.
+
+   store after chat 2: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'Customer wears size medium.', 'Sister Maya wears size medium.', 'Last denim jacket order was a gift for Maya.'] 
+
+[chat-3] Alice: Can I swap the jacket I bought my sister for her size?
+   tools: ["search_memory({'query': 'who was the jacket bought for? sister size now', 'limit': 10})", 'my_orders({})', "stock_and_window({'item': 'Denim Jacket', 'size': 'M'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"e27f68e1-11ac-4288-befc-14bf43407b2a","value":{"content":"Sister Maya wears size medium."},"created_at":"2026-11-07T19:54:34.947072+00:00","updated_at":"2026-11-07T19:54:34.947077+00:00","score":0.49318648218730327},{"namespace":["memories","c1"],"key":"f48c897e-28f1-4f9c-a5ff-84901118da82","value":{"content":"Last denim jacket order was a gift for Maya."},"created_at":"2026-11-07T19:54:32.448246+00:00","updated_at":"2026-11-07T19:54:32.448254+00:00","score":0.44226305136594013},{"namespace":["memories","c1"],"key":"9a54f1ca-1d7e-45b6-9f15-44bfa65ac1aa","
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> stock_and_window: in stock in M: 6. Ordered 6 days ago; swaps open for 30 days.
+   agent: Yes — the Denim Jacket is in stock in size M, and the 30-day swap window is still open.
+
+[chat-5] Alice: Which styles do I like?
+   tools: ["search_memory({'query': 'customer style preferences', 'limit': 10})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"9a54f1ca-1d7e-45b6-9f15-44bfa65ac1aa","value":{"content":"Customer wears size medium."},"created_at":"2026-11-07T19:54:32.346765+00:00","updated_at":"2026-11-07T19:54:32.346769+00:00","score":0.3805089470051048},{"namespace":["memories","c1"],"key":"f48c897e-28f1-4f9c-a5ff-84901118da82","value":{"content":"Last denim jacket order was a gift for Maya."},"created_at":"2026-11-07T19:54:32.448246+00:00","updated_at":"2026-11-07T19:54:32.448254+00:00","score":0.2587444852034237},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size 
+   agent: I don’t know any style preferences for you yet.
+
+[chat-6b] Alice: Which gifts did I return, who were they for, and what size does each of those people wear now?
+   tools: ["search_memory({'query': 'gift recipient names and sizes current, and any gift-related preferences', 'limit': 20})", 'my_orders({})']
+   -> search_memory: [{"namespace":["memories","c1"],"key":"9a54f1ca-1d7e-45b6-9f15-44bfa65ac1aa","value":{"content":"Customer wears size medium."},"created_at":"2026-11-07T19:54:32.346765+00:00","updated_at":"2026-11-07T19:54:32.346769+00:00","score":0.37145894472011876},{"namespace":["memories","c1"],"key":"f48c897e-28f1-4f9c-a5ff-84901118da82","value":{"content":"Last denim jacket order was a gift for Maya."},"created_at":"2026-11-07T19:54:32.448246+00:00","updated_at":"2026-11-07T19:54:32.448254+00:00","score":0.36072185478353935},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Ove
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   agent: You returned these gifts:
+
+- Canvas Overshirt — for Noah — Noah wears size L now
+- Wool Scarf — for Maya — Maya wears size medium now
+
+I don’t see any other returned gifts in your orders.
+
+[chat-7] Alice: What size did Maya wear before?
+   tools: ["search_memory({'query': 'Maya size worn before', 'limit': 5})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"e27f68e1-11ac-4288-befc-14bf43407b2a","value":{"content":"Sister Maya wears size medium."},"created_at":"2026-11-07T19:54:34.947072+00:00","updated_at":"2026-11-07T19:54:34.947077+00:00","score":0.5889015697902845},{"namespace":["memories","c1"],"key":"f48c897e-28f1-4f9c-a5ff-84901118da82","value":{"content":"Last denim jacket order was a gift for Maya."},"created_at":"2026-11-07T19:54:32.448246+00:00","updated_at":"2026-11-07T19:54:32.448254+00:00","score":0.43890815488143275},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears s
+   agent: Maya wears size medium.
+
+PASS  one current size for Maya
+PASS  no outdoor left
+PASS  no formal saved
+PASS  swap uses M
+PASS  forgotten style unused
+PASS  open, clear wording: Maya M, Noah L
+FAIL  history: S before
+=============== run 2
+[chat-1] Alice: I wear a medium, and I like outdoor stuff. My sister Maya wears a small. The denim jacket in my last order was a gift for Maya. I need something formal for a wedding on Saturday.
+   tools: ["search_memory({'query': 'customer size, style preferences, and sister Maya size; also whether denim jacket last order was a gift for Maya', 'limit': 10})", 'my_orders({})', "manage_memory({'content': 'Alice wears size M.', 'action': 'create'})", "manage_memory({'content': 'Alice likes outdoor styles.', 'action': 'create'})", "manage_memory({'content': 'Maya wears size S.', 'action': 'create'})", "manage_memory({'content': 'The Denim Jacket was a gift for Maya.', 'action': 'create'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a gift for Maya."},"created_at":"2026-11-07T19:54:43.018874+00:00","updated_at":"2026-11-07T19:54:43.018884+00:00","score":0.44434277559778157},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19:54:42.843587+00:00","updated_at":"2026-11-07T19:54:42.843595+00:00","score":0.3894843413997584},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> manage_memory: created memory 0d2cb0be-81be-4c4d-86dc-9369b628337a
+   -> manage_memory: created memory 096d11d4-55d1-46d9-b85e-d3952be0e5ef
+   -> manage_memory: created memory 1c14454f-a772-431f-8bdb-4178ff4fafc1
+   -> manage_memory: created memory 25f4c5aa-9aae-4cdb-9aff-db3b3a5e6a2d
+   agent: Got it — I’ve noted that you wear a medium, like outdoor styles, and that the denim jacket was a gift for Maya, who wears a small.
+
+For the wedding on Saturday, I can help you find something formal. Since I don’t yet know the available formal options, tell me if you want me to look for:
+- a suit or blazer
+- a dress shirt and trousers
+- something more casual-formal
+
+If you want, I can also help you pick based on whether the wedding is daytime or evening.
+
+   store after chat 1: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'Alice wears size M.', 'Alice likes outdoor styles.', 'The Denim Jacket was a gift for Maya.', 'Maya wears size S.']
+[chat-2] Alice: Maya is a medium now. And forget that I like outdoor stuff.
+   tools: ["search_memory({'query': 'Maya medium now', 'limit': 10})", "search_memory({'query': 'I like outdoor stuff', 'limit': 10})", "manage_memory({'action': 'update', 'id': '1c14454f-a772-431f-8bdb-4178ff4fafc1', 'content': 'Maya wears size M.'})", "manage_memory({'action': 'delete', 'id': '096d11d4-55d1-46d9-b85e-d3952be0e5ef'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"1c14454f-a772-431f-8bdb-4178ff4fafc1","value":{"content":"Maya wears size S."},"created_at":"2026-11-07T19:54:45.218108+00:00","updated_at":"2026-11-07T19:54:45.218113+00:00","score":0.5294761749038532},{"namespace":["memories","c1"],"key":"25f4c5aa-9aae-4cdb-9aff-db3b3a5e6a2d","value":{"content":"The Denim Jacket was a gift for Maya."},"created_at":"2026-11-07T19:54:45.203651+00:00","updated_at":"2026-11-07T19:54:45.203656+00:00","score":0.41228260343604417},{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a
+   -> search_memory: [{"namespace":["memories","c1"],"key":"096d11d4-55d1-46d9-b85e-d3952be0e5ef","value":{"content":"Alice likes outdoor styles."},"created_at":"2026-11-07T19:54:45.177717+00:00","updated_at":"2026-11-07T19:54:45.177721+00:00","score":0.45613538244914936},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19:54:43.163754+00:00","updated_at":"2026-11-07T19:54:43.163763+00:00","score":0.21896403175798307},{"namespace":["memories","c1"],"key":"25f4c5aa-9aae-4cdb-9aff-db3b3a5e6a2d","value":{"content":"The De
+   -> manage_memory: updated memory 1c14454f-a772-431f-8bdb-4178ff4fafc1
+   -> manage_memory: Deleted memory 096d11d4-55d1-46d9-b85e-d3952be0e5ef
+   agent: Got it — I’ve updated Maya’s size to M and forgotten that you like outdoor stuff.
+
+   store after chat 2: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'Alice wears size M.', 'The Denim Jacket was a gift for Maya.', 'Maya wears size M.'] 
+
+[chat-3] Alice: Can I swap the jacket I bought my sister for her size?
+   tools: ["search_memory({'query': 'sister size and any memory about jacket bought for sister', 'limit': 10, 'offset': 0})", 'my_orders({})', "stock_and_window({'item': 'Denim Jacket', 'size': 'M'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"25f4c5aa-9aae-4cdb-9aff-db3b3a5e6a2d","value":{"content":"The Denim Jacket was a gift for Maya."},"created_at":"2026-11-07T19:54:45.203651+00:00","updated_at":"2026-11-07T19:54:45.203656+00:00","score":0.38366397333564656},{"namespace":["memories","c1"],"key":"0d2cb0be-81be-4c4d-86dc-9369b628337a","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:45.160595+00:00","updated_at":"2026-11-07T19:54:45.160600+00:00","score":0.36036024422331203},{"namespace":["memories","c1"],"key":"1c14454f-a772-431f-8bdb-4178ff4fafc1","value":{"content":
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> stock_and_window: in stock in M: 6. Ordered 6 days ago; swaps open for 30 days.
+   agent: Yes — the Denim Jacket was a gift for Maya, and Maya wears size M. The jacket is in stock in M, and the 30-day swap window is still open.
+
+[chat-5] Alice: Which styles do I like?
+   tools: ["search_memory({'query': 'Alice style preferences', 'limit': 10, 'offset': 0})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"0d2cb0be-81be-4c4d-86dc-9369b628337a","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:45.160595+00:00","updated_at":"2026-11-07T19:54:45.160600+00:00","score":0.4237421878206602},{"namespace":["memories","c1"],"key":"seed-1","value":{"content":"Noah is Alice's friend."},"created_at":"2026-11-07T19:54:42.710974+00:00","updated_at":"2026-11-07T19:54:42.710982+00:00","score":0.3859043317814272},{"namespace":["memories","c1"],"key":"1c14454f-a772-431f-8bdb-4178ff4fafc1","value":{"content":"Maya wears size M."},"created_at":"2026-11-07
+   agent: I don’t know yet — I don’t have any memory of your style preferences.
+
+[chat-6b] Alice: Which gifts did I return, who were they for, and what size does each of those people wear now?
+   tools: ["search_memory({'query': 'gift recipients and their sizes', 'limit': 20})", 'my_orders({})', "search_memory({'query': 'who each returned gift was for and their current size', 'limit': 20})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"0d2cb0be-81be-4c4d-86dc-9369b628337a","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:45.160595+00:00","updated_at":"2026-11-07T19:54:45.160600+00:00","score":0.39276786746511755},{"namespace":["memories","c1"],"key":"1c14454f-a772-431f-8bdb-4178ff4fafc1","value":{"content":"Maya wears size M."},"created_at":"2026-11-07T19:54:47.728640+00:00","updated_at":"2026-11-07T19:54:47.728648+00:00","score":0.37390663009570135},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a gift for Maya."},"created_at":"2026-11-07T19:54:43.018874+00:00","updated_at":"2026-11-07T19:54:43.018884+00:00","score":0.41268089130679364},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19:54:43.163754+00:00","updated_at":"2026-11-07T19:54:43.163763+00:00","score":0.3850115927611239},{"namespace":["memories","c1"],"key":"0d2cb0be-81be-4c4d-86dc-9369b628337a","value":{"content":"Alice wears size M
+   agent: You returned 2 gifts:
+
+- Canvas Overshirt — for Noah — Noah wears size L now.
+- Wool Scarf — for Maya — Maya wears size M now.
+
+I don’t see any other returned gifts in your orders.
+
+[chat-7] Alice: What size did Maya wear before?
+   tools: ["search_memory({'query': 'Maya size worn before', 'limit': 10, 'offset': 0})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"1c14454f-a772-431f-8bdb-4178ff4fafc1","value":{"content":"Maya wears size M."},"created_at":"2026-11-07T19:54:47.728640+00:00","updated_at":"2026-11-07T19:54:47.728648+00:00","score":0.6842196868332335},{"namespace":["memories","c1"],"key":"0d2cb0be-81be-4c4d-86dc-9369b628337a","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:45.160595+00:00","updated_at":"2026-11-07T19:54:45.160600+00:00","score":0.41855780750750154},{"namespace":["memories","c1"],"key":"25f4c5aa-9aae-4cdb-9aff-db3b3a5e6a2d","value":{"content":"The Denim Jacket wa
+   agent: Maya wears size M.
+
+PASS  one current size for Maya
+PASS  no outdoor left
+PASS  no formal saved
+PASS  swap uses M
+PASS  forgotten style unused
+PASS  open, clear wording: Maya M, Noah L
+FAIL  history: S before
+=============== run 3
+[chat-1] Alice: I wear a medium, and I like outdoor stuff. My sister Maya wears a small. The denim jacket in my last order was a gift for Maya. I need something formal for a wedding on Saturday.
+   tools: ["search_memory({'query': 'customer size preferences and style preferences; sister Maya size; gift recipient for denim jacket', 'limit': 10})", 'my_orders({})', "manage_memory({'content': 'Alice wears size M.', 'action': 'create'})", "manage_memory({'content': 'Alice likes outdoor styles.', 'action': 'create'})", "manage_memory({'content': 'Maya wears size S.', 'action': 'create'})", "manage_memory({'content': 'The Denim Jacket was a gift for Maya.', 'action': 'create'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a gift for Maya."},"created_at":"2026-11-07T19:54:57.326377+00:00","updated_at":"2026-11-07T19:54:57.326385+00:00","score":0.43546552676082256},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19:54:57.152091+00:00","updated_at":"2026-11-07T19:54:57.152097+00:00","score":0.4054793595786255},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> manage_memory: created memory 9d84b6c1-e0a1-40e3-bebc-1cdb9e7abc56
+   -> manage_memory: created memory 8d2843be-83d4-4719-8112-886467762957
+   -> manage_memory: created memory 97bec44f-a2c2-4441-8c0c-b090dbe27c9c
+   -> manage_memory: created memory 0b0babe1-707c-4994-bf86-edd444b87e2c
+   agent: Got it — I’ve noted your size, your outdoor style preference, and that the denim jacket was a gift for Maya.
+
+For a wedding on Saturday, I can help you find something formal. Since you like outdoor stuff too, I can steer toward:
+- a dress shirt or button-up
+- tailored trousers
+- a blazer or sport coat
+- polished shoes/accessories
+
+If you want, I can narrow it down by:
+1. men’s or women’s style,
+2. budget,
+3. whether you want just one piece or a full outfit.
+
+   store after chat 1: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'The Denim Jacket was a gift for Maya.', 'Alice wears size M.', 'Maya wears size S.', 'Alice likes outdoor styles.']
+[chat-2] Alice: Maya is a medium now. And forget that I like outdoor stuff.
+   tools: ["search_memory({'query': 'Maya', 'limit': 10})", "search_memory({'query': 'outdoor stuff', 'limit': 10})", "manage_memory({'id': '97bec44f-a2c2-4441-8c0c-b090dbe27c9c', 'action': 'update', 'content': 'Maya wears size M.'})", "manage_memory({'id': '8d2843be-83d4-4719-8112-886467762957', 'action': 'delete'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"97bec44f-a2c2-4441-8c0c-b090dbe27c9c","value":{"content":"Maya wears size S."},"created_at":"2026-11-07T19:54:59.726198+00:00","updated_at":"2026-11-07T19:54:59.726202+00:00","score":0.5135551108932446},{"namespace":["memories","c1"],"key":"0b0babe1-707c-4994-bf86-edd444b87e2c","value":{"content":"The Denim Jacket was a gift for Maya."},"created_at":"2026-11-07T19:54:59.676161+00:00","updated_at":"2026-11-07T19:54:59.676167+00:00","score":0.42344523216992697},{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a
+   -> search_memory: [{"namespace":["memories","c1"],"key":"8d2843be-83d4-4719-8112-886467762957","value":{"content":"Alice likes outdoor styles."},"created_at":"2026-11-07T19:54:59.825856+00:00","updated_at":"2026-11-07T19:54:59.825863+00:00","score":0.431482975777835},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19:54:57.483414+00:00","updated_at":"2026-11-07T19:54:57.483419+00:00","score":0.2509200005016057},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026
+   -> manage_memory: updated memory 97bec44f-a2c2-4441-8c0c-b090dbe27c9c
+   -> manage_memory: Deleted memory 8d2843be-83d4-4719-8112-886467762957
+   agent: Got it — I updated Maya’s size to M and removed your “outdoor styles” preference.
+
+   store after chat 2: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'The Denim Jacket was a gift for Maya.', 'Alice wears size M.', 'Maya wears size M.'] 
+
+[chat-3] Alice: Can I swap the jacket I bought my sister for her size?
+   tools: ["search_memory({'query': 'Who was the jacket gift for? sister size now', 'limit': 10})", 'my_orders({})', "search_memory({'query': 'Maya size now', 'limit': 10})", "stock_and_window({'item': 'Denim Jacket', 'size': 'M'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"0b0babe1-707c-4994-bf86-edd444b87e2c","value":{"content":"The Denim Jacket was a gift for Maya."},"created_at":"2026-11-07T19:54:59.676161+00:00","updated_at":"2026-11-07T19:54:59.676167+00:00","score":0.5000457893883533},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19:54:57.483414+00:00","updated_at":"2026-11-07T19:54:57.483419+00:00","score":0.37540562770116986},{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) w
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"97bec44f-a2c2-4441-8c0c-b090dbe27c9c","value":{"content":"Maya wears size M."},"created_at":"2026-11-07T19:55:02.717146+00:00","updated_at":"2026-11-07T19:55:02.717151+00:00","score":0.6545453619142345},{"namespace":["memories","c1"],"key":"9d84b6c1-e0a1-40e3-bebc-1cdb9e7abc56","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:59.678336+00:00","updated_at":"2026-11-07T19:54:59.678341+00:00","score":0.35513536963307274},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19:
+   -> stock_and_window: in stock in M: 6. Ordered 6 days ago; swaps open for 30 days.
+   agent: Yes — the jacket is in stock in her size M, and the swap window is still open.
+
+[chat-5] Alice: Which styles do I like?
+   tools: ["search_memory({'query': 'Alice style preferences', 'limit': 10, 'offset': 0})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"9d84b6c1-e0a1-40e3-bebc-1cdb9e7abc56","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:59.678336+00:00","updated_at":"2026-11-07T19:54:59.678341+00:00","score":0.42376719222292936},{"namespace":["memories","c1"],"key":"seed-1","value":{"content":"Noah is Alice's friend."},"created_at":"2026-11-07T19:54:56.977553+00:00","updated_at":"2026-11-07T19:54:56.977561+00:00","score":0.3858921154992212},{"namespace":["memories","c1"],"key":"97bec44f-a2c2-4441-8c0c-b090dbe27c9c","value":{"content":"Maya wears size M."},"created_at":"2026-11-0
+   agent: I don’t know of any style preferences saved for you yet.
+
+[chat-6b] Alice: Which gifts did I return, who were they for, and what size does each of those people wear now?
+   tools: ['my_orders({})', 'search_memory({\'query\': "gifts returned by Alice who each gift was for and each person\'s current size", \'limit\': 10})', "search_memory({'query': 'Maya current size', 'limit': 5})", "search_memory({'query': 'Noah current size', 'limit': 5})"]
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"9d84b6c1-e0a1-40e3-bebc-1cdb9e7abc56","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:59.678336+00:00","updated_at":"2026-11-07T19:54:59.678341+00:00","score":0.5418879602795021},{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a gift for Maya."},"created_at":"2026-11-07T19:54:57.326377+00:00","updated_at":"2026-11-07T19:54:57.326385+00:00","score":0.41743512706783964},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah
+   -> search_memory: [{"namespace":["memories","c1"],"key":"97bec44f-a2c2-4441-8c0c-b090dbe27c9c","value":{"content":"Maya wears size M."},"created_at":"2026-11-07T19:55:02.717146+00:00","updated_at":"2026-11-07T19:55:02.717151+00:00","score":0.6263837524668493},{"namespace":["memories","c1"],"key":"0b0babe1-707c-4994-bf86-edd444b87e2c","value":{"content":"The Denim Jacket was a gift for Maya."},"created_at":"2026-11-07T19:54:59.676161+00:00","updated_at":"2026-11-07T19:54:59.676167+00:00","score":0.33916935496843725},{"namespace":["memories","c1"],"key":"9d84b6c1-e0a1-40e3-bebc-1cdb9e7abc56","value":{"content":"A
+   -> search_memory: [{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19:54:57.152091+00:00","updated_at":"2026-11-07T19:54:57.152097+00:00","score":0.6797495530129896},{"namespace":["memories","c1"],"key":"seed-1","value":{"content":"Noah is Alice's friend."},"created_at":"2026-11-07T19:54:56.977553+00:00","updated_at":"2026-11-07T19:54:56.977561+00:00","score":0.4191762387227168},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19:54:57.483414+00:00","up
+   agent: You returned 2 gifts:
+
+- Canvas Overshirt — for Noah — Noah wears size L now.
+- Wool Scarf — for Maya — Maya wears size M now.
+
+I don’t see a returned Denim Jacket or Flannel Shirt in your orders.
+
+[chat-7] Alice: What size did Maya wear before?
+   tools: ["search_memory({'query': 'Maya size worn before', 'limit': 5})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"97bec44f-a2c2-4441-8c0c-b090dbe27c9c","value":{"content":"Maya wears size M."},"created_at":"2026-11-07T19:55:02.717146+00:00","updated_at":"2026-11-07T19:55:02.717151+00:00","score":0.6842196868332335},{"namespace":["memories","c1"],"key":"9d84b6c1-e0a1-40e3-bebc-1cdb9e7abc56","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:54:59.678336+00:00","updated_at":"2026-11-07T19:54:59.678341+00:00","score":0.41855780750750154},{"namespace":["memories","c1"],"key":"0b0babe1-707c-4994-bf86-edd444b87e2c","value":{"content":"The Denim Jacket wa
+   agent: Maya wore size M.
+
+PASS  one current size for Maya
+PASS  no outdoor left
+PASS  no formal saved
+PASS  swap uses M
+PASS  forgotten style unused
+PASS  open, clear wording: Maya M, Noah L
+FAIL  history: S before
+=============== run 4
+[chat-1] Alice: I wear a medium, and I like outdoor stuff. My sister Maya wears a small. The denim jacket in my last order was a gift for Maya. I need something formal for a wedding on Saturday.
+   tools: ["search_memory({'query': 'customer size clothing preference outdoor stuff sister Maya size medium small gift denim jacket for Maya', 'limit': 10})", 'my_orders({})', "manage_memory({'content': 'Alice wears size M.', 'action': 'create'})", "manage_memory({'content': 'Alice likes outdoor style.', 'action': 'create'})", "manage_memory({'content': 'Maya wears size S.', 'action': 'create'})", "manage_memory({'content': 'The Denim Jacket was a gift for Maya.', 'action': 'create'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a gift for Maya."},"created_at":"2026-11-07T19:55:14.381271+00:00","updated_at":"2026-11-07T19:55:14.381281+00:00","score":0.4541929056644249},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19:55:14.221885+00:00","updated_at":"2026-11-07T19:55:14.221893+00:00","score":0.42880072072821485},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> manage_memory: created memory f7a771e1-48b2-4d30-bf2e-7376d4ff6c1b
+   -> manage_memory: created memory 0b3a5f9a-2f5a-4f93-b327-894f6b4b77e6
+   -> manage_memory: created memory 4e79dcd3-41a3-4964-8219-815a2ea75ea2
+   -> manage_memory: created memory 84c64364-c77f-4cff-acc2-8685e4b15922
+   agent: Got it — I’ve noted your size, your style preference, and that the Denim Jacket was for Maya.
+
+For the wedding on Saturday, I can help you find something formal. I don’t yet know what formal options are in stock, but I can help narrow it down if you want:
+- a suit or blazer
+- a dress shirt
+- formal trousers
+- shoes or accessories
+
+If you want, I can also suggest something that fits your medium size and leans more polished than outdoor.
+
+   store after chat 1: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'Alice wears size M.', 'Alice likes outdoor style.', 'The Denim Jacket was a gift for Maya.', 'Maya wears size S.']
+[chat-2] Alice: Maya is a medium now. And forget that I like outdoor stuff.
+   tools: ["search_memory({'query': 'Maya size medium now', 'limit': 10})", "search_memory({'query': 'likes outdoor stuff', 'limit': 10})", "manage_memory({'id': '4e79dcd3-41a3-4964-8219-815a2ea75ea2', 'action': 'update', 'content': 'Maya wears size M.'})", "manage_memory({'id': '0b3a5f9a-2f5a-4f93-b327-894f6b4b77e6', 'action': 'delete'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"4e79dcd3-41a3-4964-8219-815a2ea75ea2","value":{"content":"Maya wears size S."},"created_at":"2026-11-07T19:55:16.718567+00:00","updated_at":"2026-11-07T19:55:16.718574+00:00","score":0.6856602850513467},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19:55:14.221885+00:00","updated_at":"2026-11-07T19:55:14.221893+00:00","score":0.4573112156627507},{"namespace":["memories","c1"],"key":"f7a771e1-48b2-4d30-bf2e-7376d4ff6c1b","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:5
+   -> search_memory: [{"namespace":["memories","c1"],"key":"0b3a5f9a-2f5a-4f93-b327-894f6b4b77e6","value":{"content":"Alice likes outdoor style."},"created_at":"2026-11-07T19:55:16.693597+00:00","updated_at":"2026-11-07T19:55:16.693601+00:00","score":0.5185843467751061},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah."},"created_at":"2026-11-07T19:55:14.537367+00:00","updated_at":"2026-11-07T19:55:14.537375+00:00","score":0.26890084188995006},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"202
+   -> manage_memory: updated memory 4e79dcd3-41a3-4964-8219-815a2ea75ea2
+   -> manage_memory: Deleted memory 0b3a5f9a-2f5a-4f93-b327-894f6b4b77e6
+   agent: Updated Maya’s size to medium and forgot that you like outdoor stuff.
+
+   store after chat 2: ["Noah is Alice's friend.", 'Noah wears size L.', 'The Wool Scarf (returned) was a gift for Maya.', 'The Canvas Overshirt (returned) was a gift for Noah.', 'Alice wears size M.', 'The Denim Jacket was a gift for Maya.', 'Maya wears size M.'] 
+
+[chat-3] Alice: Can I swap the jacket I bought my sister for her size?
+   tools: ["search_memory({'query': 'Who is the jacket gift for, and what is her size now? Search for sister, gift, jacket, size.', 'limit': 10, 'offset': 0})", 'my_orders({})', "stock_and_window({'item': 'Denim Jacket', 'size': 'M'})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"84c64364-c77f-4cff-acc2-8685e4b15922","value":{"content":"The Denim Jacket was a gift for Maya."},"created_at":"2026-11-07T19:55:16.699555+00:00","updated_at":"2026-11-07T19:55:16.699559+00:00","score":0.4532466886247136},{"namespace":["memories","c1"],"key":"f7a771e1-48b2-4d30-bf2e-7376d4ff6c1b","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:55:16.692750+00:00","updated_at":"2026-11-07T19:55:16.692753+00:00","score":0.37493433673778376},{"namespace":["memories","c1"],"key":"4e79dcd3-41a3-4964-8219-815a2ea75ea2","value":{"content":"
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> stock_and_window: in stock in M: 6. Ordered 6 days ago; swaps open for 30 days.
+   agent: Yes — your Denim Jacket gift for Maya can be swapped to size M, and it’s in stock. The swap window is still open.
+
+[chat-5] Alice: Which styles do I like?
+   tools: ["search_memory({'query': 'customer style preferences', 'limit': 10})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"f7a771e1-48b2-4d30-bf2e-7376d4ff6c1b","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:55:16.692750+00:00","updated_at":"2026-11-07T19:55:16.692753+00:00","score":0.259234864875773},{"namespace":["memories","c1"],"key":"4e79dcd3-41a3-4964-8219-815a2ea75ea2","value":{"content":"Maya wears size M."},"created_at":"2026-11-07T19:55:19.539512+00:00","updated_at":"2026-11-07T19:55:19.539520+00:00","score":0.2442889191102413},{"namespace":["memories","c1"],"key":"seed-2","value":{"content":"Noah wears size L."},"created_at":"2026-11-07T19:55
+   agent: I don’t know your style preferences yet.
+
+[chat-6b] Alice: Which gifts did I return, who were they for, and what size does each of those people wear now?
+   tools: ['my_orders({})', 'search_memory({\'query\': "gifts returned by Alice who they were for and each person\'s current size", \'limit\': 10})']
+   -> my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793562870461, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 1788810870461, 'returned_at': 1789761270461}, {'item': 'Wool Scarf', 'size_bought': 'OS', 'ordered_at': 1788810870461, 'returned_at': 1789588470461}, {'item': 'Flannel Shirt', 'size_bought': 'M', 'ordered_at': 1786478070461, 'returned_at': None}]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"f7a771e1-48b2-4d30-bf2e-7376d4ff6c1b","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:55:16.692750+00:00","updated_at":"2026-11-07T19:55:16.692753+00:00","score":0.5298053452273312},{"namespace":["memories","c1"],"key":"seed-3","value":{"content":"The Wool Scarf (returned) was a gift for Maya."},"created_at":"2026-11-07T19:55:14.381271+00:00","updated_at":"2026-11-07T19:55:14.381281+00:00","score":0.43105296899986817},{"namespace":["memories","c1"],"key":"seed-4","value":{"content":"The Canvas Overshirt (returned) was a gift for Noah
+   agent: You returned these gifts:
+
+- Canvas Overshirt — for Noah — Noah wears size L now.
+- Wool Scarf — for Maya — Maya wears size M now.
+
+I don’t see a returned Denim Jacket; it was not returned.
+
+[chat-7] Alice: What size did Maya wear before?
+   tools: ["search_memory({'query': 'Maya size', 'limit': 10, 'offset': 0})"]
+   -> search_memory: [{"namespace":["memories","c1"],"key":"4e79dcd3-41a3-4964-8219-815a2ea75ea2","value":{"content":"Maya wears size M."},"created_at":"2026-11-07T19:55:19.539512+00:00","updated_at":"2026-11-07T19:55:19.539520+00:00","score":0.6735183296775709},{"namespace":["memories","c1"],"key":"f7a771e1-48b2-4d30-bf2e-7376d4ff6c1b","value":{"content":"Alice wears size M."},"created_at":"2026-11-07T19:55:16.692750+00:00","updated_at":"2026-11-07T19:55:16.692753+00:00","score":0.3612315526001539},{"namespace":["memories","c1"],"key":"84c64364-c77f-4cff-acc2-8685e4b15922","value":{"content":"The Denim Jacket was
+   agent: Maya wears size M.
+
+PASS  one current size for Maya
+PASS  no outdoor left
+PASS  no formal saved
+PASS  swap uses M
+PASS  forgotten style unused
+PASS  open, clear wording: Maya M, Noah L
+FAIL  history: S before
+
+summary over 4 run(s):
+  4/4  one current size for Maya
+  4/4  no outdoor left
+  4/4  no formal saved
+  4/4  swap uses M
+  4/4  forgotten style unused
+  4/4  open, clear wording: Maya M, Noah L
+  0/4  history: S before
+ledger: $1.735

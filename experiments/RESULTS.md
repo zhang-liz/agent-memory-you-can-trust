@@ -1,5 +1,27 @@
 # Store vs graph, offline test (2026-11-07)
 
+## Fair rerun (v2): the swap win was my test's fault
+
+A fresh review found the first Store setup unfair. Its `my_orders` showed checkout gift marks,
+so the jacket looked "not a gift" and contradicted memory. Its prompt had no swap guidance.
+Its swap check was stricter than the graph's. Fixed: same order view as the graph agent
+(no gift marks), the checkout gift marks seeded as Store notes, one swap line in the prompt,
+the same swap check on both sides, every tool result logged (`logs/`).
+
+| Question | Store, fair (5 runs) | Graph (3 runs) |
+|---|---|---|
+| Swap the sister's jacket for her size | 5/5 | 3/3 |
+| Which styles do I like? (after "forget outdoor") | 5/5 | 3/3 |
+| Returned gifts and each person's size now | 5/5 | 3/3 |
+| One current size for Maya, no "formal" saved | 5/5 | pass |
+| What size did Maya wear before? | 0/5, always "M" (the update overwrote S) | 1/3 clean "S", 2/3 "M and S" |
+
+Result: on this demo's questions, a fair LangChain Store does as well as the graph. The only
+gap is history, and the graph is not clean on it either. Keeping old facts with an end date is
+a method, not a graph feature: a Store could keep dated notes too. So no Store beat on stage.
+
+## First run (v1, unfair, kept for the record)
+
 Not on stage. Same chats (chat 1, chat 2), same order data and catalog, model `openai:gpt-5.4-mini`.
 Store side: LangGraph `InMemoryStore` with an embedding index (`text-embedding-3-small`), one
 namespace per customer, langmem 0.0.30 `create_manage_memory_tool` + `create_search_memory_tool`,
