@@ -37,3 +37,9 @@ Checked on FalkorDB 6.0.4 (falkordb-py 1.8.1), scratch graphs deleted after:
 - `MERGE (a)-[r:W {current:true}]->(s)` works.
 - Read-only login: `~user_c* ~store_catalog -@all +graph.ro_query +info +ping`. Without `+info` the Python client cannot connect ("no permissions to run the 'info' command"). With it: reads user_c* and the catalog; write, GRAPH.LIST and other graphs are refused. Tested through the Python client (`scripts_load_store.py`).
 - `docker compose` with `REDIS_ARGS=--aclfile` and a read-only mounted `users.acl` starts on a new empty volume; data and logins survive `docker compose down` and `up`.
+
+## Naive baseline, real run (2026-11-07, `steps/0_naive.py`, gpt-5.4-mini, ledger $0.007)
+Order tools only, no memory tools, three chats on a fresh Alice:
+- chat 2: "Got it — I'll note that Maya is a medium now." Nothing was saved (no write tool exists).
+- chat 3 ("Can I swap the jacket I bought my sister for her size?"): "it looks like the jacket you bought is **not marked as a gift** in the order history" and it lists the Denim Jacket in S. It does not know the jacket was for Maya or her size.
+The opening beat holds: it fails for real.
