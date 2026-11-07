@@ -1,20 +1,13 @@
-"""Step 1: threads survive a restart. Run twice: `write`, then `read` in a new process.
-No LLM: a fake chat model stands in, so this checks the checkpointer only."""
-import sys
-from langchain.agents import create_agent
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
-from langchain_falkordb.checkpoint import FalkorDBSaver
+"""Step 7b, the restart beat: a new Python process reads the chat back from FalkorDBSaver.
 
-uid = "alice"
-saver = FalkorDBSaver(host="localhost", port=6379, database=f"user_{uid}")
-model = GenericFakeChatModel(messages=iter([AIMessage("Noted: you moved to Berlin.")]))
-agent = create_agent(model=model, tools=[], checkpointer=saver)
-cfg = {"configurable": {"thread_id": "t1"}}
+    uv run python steps/agent_live.py all     # before the show: writes the chat-0 thread
+    uv run python steps/1_threads.py          # any time later, in a new process: no model call
+"""
+from agent import build_agent
 
-if sys.argv[1] == "write":
-    out = agent.invoke({"messages": [("user", "I moved to Berlin.")]}, cfg)
-    print("wrote", len(out["messages"]), "messages")
-else:
-    state = agent.get_state(cfg)
-    print("after restart:", [m.content for m in state.values["messages"]])
+agent = build_agent(1)  # Alice; the saver lives in her graph, user_c1
+state = agent.get_state({"configurable": {"thread_id": "chat-0"}})
+messages = [m for m in state.values.get("messages", []) if m.type in ("human", "ai") and m.content]
+for m in messages:
+    print(f"{'Alice' if m.type == 'human' else 'agent'}: {m.content}")
+assert messages and messages[0].content == "What was in my last order?", "chat-0 not found: run agent_live.py all first"
