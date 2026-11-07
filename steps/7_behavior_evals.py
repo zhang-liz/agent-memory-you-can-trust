@@ -56,7 +56,10 @@ def check(run, example):
 
 
 if __name__ == "__main__":
-    setup()
+    import sys
+    on_stage = "--no-setup" in sys.argv  # on stage, chats 1 and 2 already ran; keep Alice's graph
+    if not on_stage:
+        setup()
     if os.getenv("LANGSMITH_API_KEY"):
         from langsmith import Client, evaluate
         client = Client()
@@ -73,7 +76,8 @@ if __name__ == "__main__":
             passed = ok(out["reply"], out["before"], out["after"])
             results.append(passed)
             print(f"{'PASS' if passed else 'FAIL'}  {name}")
-            if not passed:
+            if not passed and not on_stage:
                 print("      reply:", out["reply"][:300])
         assert all(results)
-    reset_customer(1)
+    if not on_stage:
+        reset_customer(1)

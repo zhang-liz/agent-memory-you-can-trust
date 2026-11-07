@@ -2,7 +2,7 @@
 thread_id and prints the reply, the Cypher each read ran, and the rows. No times, no counts of
 calls or tokens.
 
-    uv run python stage.py prep | restart | chat1 | chat2 | swap | unknown | bob | open | count | delete | evals
+    uv run python stage.py prep | restart | chat1 | chat2 | swap | unknown | bob | open | count | delete | evals | behavior
 """
 import datetime as dt
 import sys
@@ -92,5 +92,9 @@ elif beat == "evals":
         ev.bring_back_create_bug(alice, "Maya", "M")
         for k, v in ev.run_checks(alice, names=ev.STAGE).items():
             print(f"{v}  {k}")
+elif beat == "behavior":  # 5 checks on the agent's replies; Alice's graph as the show left it
+    sys.argv = ["7_behavior_evals.py", "--no-setup"]
+    import runpy
+    runpy.run_path("steps/7_behavior_evals.py", run_name="__main__")
 else:
     print(__doc__)

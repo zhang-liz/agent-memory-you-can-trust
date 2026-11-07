@@ -25,6 +25,7 @@ uv run python stage.py unknown    # a read with no rows: "I don't know"
 uv run python stage.py bob        # same question, Bob's graph, Bob's answer
 uv run python stage.py open       # ask_memory: the model writes the Cypher
 uv run python stage.py evals --break
+uv run python stage.py behavior   # 5 checks on the agent's replies
 ```
 
 ## What is where
@@ -35,7 +36,7 @@ uv run python stage.py evals --break
 | `steps/memory.py` | The write tools (add, update, delete as an end date, no change), `check_write`, the read tools, `ask_memory` on a read-only graph |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |
 | `steps/6_evals.py` | Memory evals as Cypher checks, and the real `CREATE` bug that breaks one |
-| `steps/7_behavior_evals.py` | Behavior evals (a LangSmith experiment when `LANGSMITH_API_KEY` is set) |
+| `steps/7_behavior_evals.py` | Behavior checks on the agent's replies; also a LangSmith experiment when `LANGSMITH_API_KEY` is set |
 | `steps/5_multi_agent.py` | A supervisor that writes and a returns subagent that only reads (no model needed) |
 | `steps/4b_shared_leak.py` | One shared graph, one forgotten `WHERE` (no model needed) |
 | `steps/0_naive.py` | The same assistant with no memory tools |
