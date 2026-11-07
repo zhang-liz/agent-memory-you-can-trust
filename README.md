@@ -42,10 +42,35 @@ uv run python stage.py behavior   # 5 checks on the agent's replies
 | `steps/0_naive.py` | The same assistant with no memory tools |
 | `scripts_load_all.py` | Many customer graphs: `--graphs 2000` on a laptop |
 | `tests/` | Unit checks for the tools (no model) and for the stage runner |
+| `experiments/` | Off stage: the same chats on a LangChain Store, and the fair result (`RESULTS.md`) |
 
 Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py` and
 `tests/test_stage.py` call the model. `steps/budget.py` stops every run at $2 in total
 (a ledger file, `.ledger.json`, with prices set high on purpose).
+
+## Use this in your app
+
+Five things carry over to any agent, whatever it sells:
+
+| Take this | Where it is here |
+|---|---|
+| Typed write tools: the model picks from fixed lists (sizes, roles, styles), so it can't invent a fact | `make_tools` in `steps/memory.py` |
+| A check before every write: the quote is in the user's last message and states the value | `check_write` in `steps/memory.py` |
+| End dates, not overwrites: an update or a delete sets `current=false` and `until`, so the history stays | `do_save_size` and friends in `steps/memory.py` |
+| One graph per customer: the app picks the name from the login, the model never sees it | `graph_name` in `steps/store.py`, `build_agent` in `steps/agent.py` |
+| Exact tests on the graph's state: each check is a Cypher count, 0 is a pass | `CHECKS` in `steps/6_evals.py` |
+
+## Why a graph and not the LangGraph Store?
+
+We tested it (`experiments/`). Same chats, same order data, a Store with an embedding index and
+langmem's memory tools. On this demo's questions the Store did as well as the graph: the swap,
+the forgotten style, the returned gifts. It kept no history: asked what size Maya wore before,
+it said "M", because the update overwrote "S". End dates fix that on either backend.
+
+So the method above matters more than the backend. The graph adds three things here: exact
+state checks as Cypher counts, `ask_memory` for questions no tool was written for, and one
+graph per customer, 100,000+ in one instance, so a query the model writes can only see that
+customer. For notes and preferences, the Store is a fine choice.
 
 ## Problems
 
