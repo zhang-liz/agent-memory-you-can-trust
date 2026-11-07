@@ -1,0 +1,768 @@
+{
+ "catalog": [
+  {
+   "category": "jacket",
+   "name": "Denim Jacket",
+   "sku": "P100",
+   "stock": {
+    "L": 14,
+    "M": 6,
+    "S": 5,
+    "XL": 5,
+    "XS": 5
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Field Jacket",
+   "sku": "P101",
+   "stock": {
+    "L": 2,
+    "M": 0,
+    "S": 5,
+    "XL": 2,
+    "XS": 14
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Rain Shell",
+   "sku": "P102",
+   "stock": {
+    "L": 2,
+    "M": 2,
+    "S": 2,
+    "XL": 5,
+    "XS": 2
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Quilted Vest",
+   "sku": "P103",
+   "stock": {
+    "L": 5,
+    "M": 0,
+    "S": 9,
+    "XL": 14,
+    "XS": 2
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Wool Overcoat",
+   "sku": "P104",
+   "stock": {
+    "L": 9,
+    "M": 5,
+    "S": 9,
+    "XL": 5,
+    "XS": 9
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Bomber Jacket",
+   "sku": "P105",
+   "stock": {
+    "L": 9,
+    "M": 2,
+    "S": 9,
+    "XL": 14,
+    "XS": 2
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Fleece Pullover",
+   "sku": "P106",
+   "stock": {
+    "L": 0,
+    "M": 0,
+    "S": 14,
+    "XL": 2,
+    "XS": 14
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Puffer Jacket",
+   "sku": "P107",
+   "stock": {
+    "L": 0,
+    "M": 0,
+    "S": 5,
+    "XL": 14,
+    "XS": 9
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Chore Coat",
+   "sku": "P108",
+   "stock": {
+    "L": 0,
+    "M": 14,
+    "S": 0,
+    "XL": 14,
+    "XS": 2
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Trail Anorak",
+   "sku": "P109",
+   "stock": {
+    "L": 14,
+    "M": 5,
+    "S": 14,
+    "XL": 2,
+    "XS": 2
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Corduroy Jacket",
+   "sku": "P110",
+   "stock": {
+    "L": 5,
+    "M": 0,
+    "S": 14,
+    "XL": 14,
+    "XS": 5
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Linen Blazer",
+   "sku": "P111",
+   "stock": {
+    "L": 14,
+    "M": 2,
+    "S": 2,
+    "XL": 9,
+    "XS": 9
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Canvas Overshirt",
+   "sku": "P112",
+   "stock": {
+    "L": 5,
+    "M": 2,
+    "S": 0,
+    "XL": 9,
+    "XS": 5
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Waxed Jacket",
+   "sku": "P113",
+   "stock": {
+    "L": 5,
+    "M": 2,
+    "S": 0,
+    "XL": 14,
+    "XS": 2
+   }
+  },
+  {
+   "category": "jacket",
+   "name": "Track Jacket",
+   "sku": "P114",
+   "stock": {
+    "L": 2,
+    "M": 9,
+    "S": 14,
+    "XL": 5,
+    "XS": 5
+   }
+  },
+  {
+   "category": "top",
+   "name": "Oxford Shirt",
+   "sku": "P115",
+   "stock": {
+    "L": 2,
+    "M": 14,
+    "S": 14,
+    "XL": 5,
+    "XS": 14
+   }
+  },
+  {
+   "category": "top",
+   "name": "Flannel Shirt",
+   "sku": "P116",
+   "stock": {
+    "L": 5,
+    "M": 14,
+    "S": 9,
+    "XL": 5,
+    "XS": 14
+   }
+  },
+  {
+   "category": "top",
+   "name": "Crew Tee",
+   "sku": "P117",
+   "stock": {
+    "L": 5,
+    "M": 0,
+    "S": 5,
+    "XL": 0,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Henley",
+   "sku": "P118",
+   "stock": {
+    "L": 2,
+    "M": 2,
+    "S": 2,
+    "XL": 9,
+    "XS": 2
+   }
+  },
+  {
+   "category": "top",
+   "name": "Polo Shirt",
+   "sku": "P119",
+   "stock": {
+    "L": 0,
+    "M": 9,
+    "S": 2,
+    "XL": 9,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Merino Sweater",
+   "sku": "P120",
+   "stock": {
+    "L": 5,
+    "M": 0,
+    "S": 2,
+    "XL": 2,
+    "XS": 9
+   }
+  },
+  {
+   "category": "top",
+   "name": "Cable Knit",
+   "sku": "P121",
+   "stock": {
+    "L": 14,
+    "M": 0,
+    "S": 9,
+    "XL": 5,
+    "XS": 5
+   }
+  },
+  {
+   "category": "top",
+   "name": "Hoodie",
+   "sku": "P122",
+   "stock": {
+    "L": 9,
+    "M": 9,
+    "S": 9,
+    "XL": 14,
+    "XS": 5
+   }
+  },
+  {
+   "category": "top",
+   "name": "Linen Shirt",
+   "sku": "P123",
+   "stock": {
+    "L": 14,
+    "M": 14,
+    "S": 0,
+    "XL": 9,
+    "XS": 2
+   }
+  },
+  {
+   "category": "top",
+   "name": "Chambray Shirt",
+   "sku": "P124",
+   "stock": {
+    "L": 9,
+    "M": 0,
+    "S": 5,
+    "XL": 9,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Turtleneck",
+   "sku": "P125",
+   "stock": {
+    "L": 9,
+    "M": 14,
+    "S": 14,
+    "XL": 5,
+    "XS": 14
+   }
+  },
+  {
+   "category": "top",
+   "name": "Rugby Shirt",
+   "sku": "P126",
+   "stock": {
+    "L": 2,
+    "M": 0,
+    "S": 14,
+    "XL": 0,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Tank Top",
+   "sku": "P127",
+   "stock": {
+    "L": 14,
+    "M": 2,
+    "S": 2,
+    "XL": 14,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Long Sleeve Tee",
+   "sku": "P128",
+   "stock": {
+    "L": 14,
+    "M": 2,
+    "S": 5,
+    "XL": 14,
+    "XS": 5
+   }
+  },
+  {
+   "category": "top",
+   "name": "Quarter Zip",
+   "sku": "P129",
+   "stock": {
+    "L": 9,
+    "M": 14,
+    "S": 0,
+    "XL": 14,
+    "XS": 2
+   }
+  },
+  {
+   "category": "top",
+   "name": "Cardigan",
+   "sku": "P130",
+   "stock": {
+    "L": 14,
+    "M": 0,
+    "S": 9,
+    "XL": 0,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Silk Blouse",
+   "sku": "P131",
+   "stock": {
+    "L": 9,
+    "M": 9,
+    "S": 0,
+    "XL": 5,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Wrap Top",
+   "sku": "P132",
+   "stock": {
+    "L": 2,
+    "M": 5,
+    "S": 14,
+    "XL": 14,
+    "XS": 5
+   }
+  },
+  {
+   "category": "top",
+   "name": "Tunic",
+   "sku": "P133",
+   "stock": {
+    "L": 14,
+    "M": 0,
+    "S": 5,
+    "XL": 9,
+    "XS": 5
+   }
+  },
+  {
+   "category": "top",
+   "name": "Base Layer",
+   "sku": "P134",
+   "stock": {
+    "L": 0,
+    "M": 2,
+    "S": 2,
+    "XL": 5,
+    "XS": 2
+   }
+  },
+  {
+   "category": "top",
+   "name": "Camp Shirt",
+   "sku": "P135",
+   "stock": {
+    "L": 9,
+    "M": 0,
+    "S": 9,
+    "XL": 14,
+    "XS": 2
+   }
+  },
+  {
+   "category": "top",
+   "name": "Waffle Tee",
+   "sku": "P136",
+   "stock": {
+    "L": 5,
+    "M": 14,
+    "S": 14,
+    "XL": 14,
+    "XS": 5
+   }
+  },
+  {
+   "category": "top",
+   "name": "Boat Neck Top",
+   "sku": "P137",
+   "stock": {
+    "L": 0,
+    "M": 0,
+    "S": 9,
+    "XL": 14,
+    "XS": 14
+   }
+  },
+  {
+   "category": "top",
+   "name": "Peasant Blouse",
+   "sku": "P138",
+   "stock": {
+    "L": 0,
+    "M": 14,
+    "S": 14,
+    "XL": 5,
+    "XS": 2
+   }
+  },
+  {
+   "category": "top",
+   "name": "Running Tee",
+   "sku": "P139",
+   "stock": {
+    "L": 9,
+    "M": 0,
+    "S": 5,
+    "XL": 14,
+    "XS": 9
+   }
+  },
+  {
+   "category": "top",
+   "name": "Dress Shirt",
+   "sku": "P140",
+   "stock": {
+    "L": 2,
+    "M": 9,
+    "S": 2,
+    "XL": 9,
+    "XS": 14
+   }
+  },
+  {
+   "category": "top",
+   "name": "Mock Neck",
+   "sku": "P141",
+   "stock": {
+    "L": 5,
+    "M": 9,
+    "S": 0,
+    "XL": 9,
+    "XS": 0
+   }
+  },
+  {
+   "category": "top",
+   "name": "Shacket",
+   "sku": "P142",
+   "stock": {
+    "L": 0,
+    "M": 5,
+    "S": 9,
+    "XL": 2,
+    "XS": 9
+   }
+  },
+  {
+   "category": "top",
+   "name": "Sweatshirt",
+   "sku": "P143",
+   "stock": {
+    "L": 5,
+    "M": 14,
+    "S": 0,
+    "XL": 14,
+    "XS": 9
+   }
+  },
+  {
+   "category": "top",
+   "name": "Thermal Top",
+   "sku": "P144",
+   "stock": {
+    "L": 0,
+    "M": 2,
+    "S": 5,
+    "XL": 0,
+    "XS": 5
+   }
+  },
+  {
+   "category": "accessory",
+   "name": "Wool Scarf",
+   "sku": "P145",
+   "stock": {
+    "OS": 0
+   }
+  },
+  {
+   "category": "accessory",
+   "name": "Knit Beanie",
+   "sku": "P146",
+   "stock": {
+    "OS": 2
+   }
+  },
+  {
+   "category": "accessory",
+   "name": "Leather Gloves",
+   "sku": "P147",
+   "stock": {
+    "OS": 5
+   }
+  },
+  {
+   "category": "accessory",
+   "name": "Canvas Tote",
+   "sku": "P148",
+   "stock": {
+    "OS": 14
+   }
+  },
+  {
+   "category": "accessory",
+   "name": "Bucket Hat",
+   "sku": "P149",
+   "stock": {
+    "OS": 14
+   }
+  }
+ ],
+ "customers": [
+  {
+   "family": [
+    {
+     "name": "Noah",
+     "role": "friend"
+    }
+   ],
+   "id": 1,
+   "likes": [],
+   "name": "Alice",
+   "orders": [
+    {
+     "days_ago": 6,
+     "id": "o1001",
+     "items": [
+      {
+       "gift_for": null,
+       "id": "i1",
+       "name": "Denim Jacket",
+       "returned_days_ago": null,
+       "size": "S",
+       "sku": "P100"
+      }
+     ]
+    },
+    {
+     "days_ago": 61,
+     "id": "o0907",
+     "items": [
+      {
+       "gift_for": "Maya",
+       "id": "i2",
+       "name": "Wool Scarf",
+       "returned_days_ago": 52,
+       "size": "OS",
+       "sku": "P145"
+      },
+      {
+       "gift_for": "Noah",
+       "id": "i3",
+       "name": "Canvas Overshirt",
+       "returned_days_ago": 50,
+       "size": "L",
+       "sku": "P112"
+      }
+     ]
+    },
+    {
+     "days_ago": 88,
+     "id": "o0811",
+     "items": [
+      {
+       "gift_for": null,
+       "id": "i4",
+       "name": "Flannel Shirt",
+       "returned_days_ago": null,
+       "size": "M",
+       "sku": "P116"
+      }
+     ]
+    }
+   ],
+   "sizes": [
+    {
+     "person": "Noah",
+     "size": "L"
+    }
+   ]
+  },
+  {
+   "family": [
+    {
+     "name": "Ellen",
+     "role": "partner"
+    }
+   ],
+   "id": 2,
+   "likes": [],
+   "name": "Bob",
+   "orders": [
+    {
+     "days_ago": 9,
+     "id": "o2001",
+     "items": [
+      {
+       "gift_for": null,
+       "id": "i1",
+       "name": "Field Jacket",
+       "returned_days_ago": null,
+       "size": "L",
+       "sku": "P101"
+      }
+     ]
+    },
+    {
+     "days_ago": 40,
+     "id": "o1950",
+     "items": [
+      {
+       "gift_for": "Ellen",
+       "id": "i2",
+       "name": "Merino Sweater",
+       "returned_days_ago": 33,
+       "size": "M",
+       "sku": "P120"
+      }
+     ]
+    }
+   ],
+   "sizes": [
+    {
+     "person": "Ellen",
+     "size": "S"
+    }
+   ]
+  },
+  {
+   "family": [
+    {
+     "name": "Ryan",
+     "role": "brother"
+    }
+   ],
+   "id": 3,
+   "likes": [],
+   "name": "Alex",
+   "orders": [
+    {
+     "days_ago": 45,
+     "id": "o3001",
+     "items": [
+      {
+       "gift_for": "Ryan",
+       "id": "i1",
+       "name": "Hoodie",
+       "returned_days_ago": 40,
+       "size": "XL",
+       "sku": "P122"
+      }
+     ]
+    }
+   ],
+   "sizes": [
+    {
+     "person": "Ryan",
+     "size": "XL"
+    }
+   ]
+  },
+  {
+   "family": [
+    {
+     "name": "Karen",
+     "role": "parent"
+    }
+   ],
+   "id": 4,
+   "likes": [],
+   "name": "Tom",
+   "orders": [
+    {
+     "days_ago": 20,
+     "id": "o4001",
+     "items": [
+      {
+       "gift_for": "Karen",
+       "id": "i1",
+       "name": "Oxford Shirt",
+       "returned_days_ago": 14,
+       "size": "L",
+       "sku": "P115"
+      }
+     ]
+    }
+   ],
+   "sizes": [
+    {
+     "person": "Karen",
+     "size": "M"
+    }
+   ]
+  }
+ ]
+}
