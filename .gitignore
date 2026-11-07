@@ -11,3 +11,5 @@ wheels/
 .env
 data/private/
 .ledger.json
+users.cloud.acl
+results_scale.json.local

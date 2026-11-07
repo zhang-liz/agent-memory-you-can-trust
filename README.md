@@ -1,70 +1,65 @@
 # Agent memory at scale with LangChain and FalkorDB
 
-Companion repo for the webinar "How to Build Agent Memory at Scale with LangChain".
-One LangChain agent, a networking assistant with many users, fixed in the three places
-agent memory breaks:
+The code from the webinar "How to Build Agent Memory at Scale with LangChain". A store assistant
+remembers each customer across chats: sizes, family, which order was a gift for whom, and the
+styles they like. One FalkorDB graph per customer, one shared catalog graph.
 
-1. **What to write.** The chat goes to the checkpointer. Only lasting facts go to the
-   graph, through a typed tool, with MERGE and end dates.
-2. **Make the next run read it.** A new thread answers by query, not by guess, from the
-   right user's graph. The app picks the graph from the login. The model never does.
-3. **Protect what matters.** Exact Cypher checks after every write, behavior tests for
-   the agent, and a write tool that cannot change the agent's rules.
-
-**Requirements:** Python 3.12, [uv](https://docs.astral.sh/uv/), Docker. An OpenAI API
-key only for the two live steps. No cloud account.
-
-## Start here
+## Start
 
 ```bash
-docker run -d --name falkordb -p 6379:6379 -p 3000:3000 falkordb/falkordb:6.0.4
-uv sync
+git clone https://github.com/zhang-liz/langchain-memory-at-scale && cd langchain-memory-at-scale
 cp .env.example .env          # set OPENAI_API_KEY for the live steps
-uv run python verify.py       # every line must say OK
+docker compose up -d          # FalkorDB 6.0.4 with two logins (users.acl)
+uv sync
+uv run verify.py              # checks the setup and loads the demo data
 ```
 
-Read `steps/memory.py` first. It is about 40 lines: the `remember` tool (the write
-policy) and the `intro_path` tool (a fixed 3-hop query), both built from one user id.
-
-## The steps
-
-Run each from the `steps/` folder: `cd steps && uv run python <file>`.
-
-| Part | File | What it shows | Model calls |
-|---|---|---|---|
-| 1 Write | `1_threads.py write`, then `1_threads.py read` | `FalkorDBSaver`: the thread survives a process restart | none |
-| 1 Write, 2 Read | `2_3_facts_recall.py` | MERGE, the duplicate-edge fix, a job change with an end date, 3-hop recall | none |
-| 2 Read | `4_every_user.py` | A shared graph leaks with one missing filter; one graph per user does not | none |
-| 2 Read | `5_multi_agent.py` | A supervisor and a subagent share one user's graph and nobody else's | none |
-| 3 Protect | `6_evals.py` | Four Cypher checks pass, and fail when the graph is broken on purpose | none |
-| all | `agent_live.py` | The full agent with a real model: write, intro, open question, "I don't know", a rule-change request | about 16 |
-| 3 Protect | `7_behavior_evals.py` | Behavior tests; uploads to LangSmith if `LANGSMITH_API_KEY` is set | about 9 |
-
-The live steps stop after 25 model calls (`MAX_CALLS` in `agent_live.py`).
-
-The scale test (10,000 user graphs in one instance, timed) lives in
-[agent-memory-bench](https://github.com/zhang-liz/agent-memory-bench) as `amb tenants`; see the webinar for the numbers.
-
-## The read-only login for model-written Cypher
-
-`agent_live.py` gives `FalkorDBQAChain` a login that can only read one user's graph:
+Then run the beats from the webinar, one at a time:
 
 ```bash
-docker exec falkordb redis-cli ACL SETUSER ro_alice on '>pw' '~user_alice' \
-  +GRAPH.RO_QUERY +PING +INFO +GRAPH.LIST
+uv run python stage.py prep       # reset Alice, chat 1 (5 facts), the restart thread
+uv run python stage.py restart    # a new process reads the chat back
+uv run python stage.py chat2      # update and delete: old facts get an end date
+uv run python stage.py swap       # two reads: Alice's graph, then the catalog
+uv run python stage.py unknown    # a read with no rows: "I don't know"
+uv run python stage.py bob        # same question, Bob's graph, Bob's answer
+uv run python stage.py open       # ask_memory: the model writes the Cypher
+uv run python stage.py evals --break
 ```
 
-`steps/ro_graph.py` is a small `FalkorDBGraph` subclass for that login. It sends only
-`GRAPH.RO_QUERY`, and it names each result column. The stock class returns bare rows
-such as `[[1]]`, and the QA chain's answer step then replies "I don't know".
+## What is where
 
-## Troubleshooting
-
-| Error | Fix |
+| File | What it shows |
 |---|---|
-| `ConnectionError: Error 61 connecting to localhost:6379` | FalkorDB is not running. Run the `docker run` line above. |
-| `ValueError: Could not refresh schema` | The login cannot run `GRAPH.QUERY`. Use `ReadOnlyFalkorDBGraph` from `steps/ro_graph.py`. |
-| `ResponseError: Query timed out` | The default query timeout is 1000 ms. Narrow the query (start from a named node), or raise it: `GRAPH.CONFIG SET TIMEOUT 5000`. |
-| A query returns exactly 10,000 rows | That is the server's result cap (`RESULTSET_SIZE`). Page with `SKIP` and `LIMIT`. |
-| `AssertionError: user ids: letters and digits only` | Graph names are built from the user id. Use ids with no hyphens. |
-| `RuntimeError: hard stop: model call budget used up` | The 25-call limit worked. Raise `MAX_CALLS` if you mean to. |
+| `steps/agent.py` | `create_agent` with `FalkorDBSaver`, middleware, and `build_agent(customer_id)`: the login picks the graph, the model never sees it |
+| `steps/memory.py` | The write tools (add, update, delete as an end date, no change), `check_write`, the read tools, `ask_memory` on a read-only graph |
+| `steps/store.py` | Graph names, the two logins, loading and resetting a customer |
+| `steps/6_evals.py` | Memory evals as Cypher checks, and the real `CREATE` bug that breaks one |
+| `steps/7_behavior_evals.py` | Behavior evals (a LangSmith experiment when `LANGSMITH_API_KEY` is set) |
+| `steps/5_multi_agent.py` | A supervisor that writes and a returns subagent that only reads (no model needed) |
+| `steps/4b_shared_leak.py` | One shared graph, one forgotten `WHERE` (no model needed) |
+| `steps/0_naive.py` | The same assistant with no memory tools |
+| `scripts_load_all.py` | Many customer graphs: `--graphs 2000` on a laptop |
+| `tests/` | Unit checks for the tools (no model) and for the stage runner |
+
+Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py` and
+`tests/test_stage.py` call the model. `steps/budget.py` stops every run at $2 in total
+(a ledger file, `.ledger.json`, with prices set high on purpose).
+
+## Problems
+
+| You see | Fix |
+|---|---|
+| `NOAUTH` or `WRONGPASS` | `.env` passwords must match `users.acl`; then `docker compose up -d --force-recreate` |
+| `no permissions to run the 'info' command` | The reader line in `users.acl` needs `+info` |
+| `Unknown function 'datetime'` | FalkorDB 6.0.4 has no `datetime()`. The demo stores epoch ms from Python |
+| Port 6379 in use | Stop the other Redis or FalkorDB container, or change the port in `docker-compose.yml` and `.env` |
+| `hard stop: ... spent` | The $2 ledger is used up. Delete `.ledger.json` only if you mean to spend more |
+
+## Cloud machine
+
+For a server you can reach from outside: write a `users.cloud.acl` with your own passwords, set
+the same passwords in `.env`, start with `ACL_FILE=users.cloud.acl docker compose up -d`, and
+allow only your own IP on ports 6379 and 3000.
+
+Build notes and checked facts: `PROTOTYPE_NOTES.md`.

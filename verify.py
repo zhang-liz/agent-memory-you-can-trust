@@ -1,13 +1,18 @@
-"""Check your setup before the steps. Prints OK or FAIL with a fix for each check.
-    uv run python verify.py
+"""Check your setup and load the demo data. Prints OK or FAIL with a fix for each check.
+
+    docker compose up -d
+    uv sync
+    uv run verify.py
 """
 import importlib.metadata as md
 import os
+import pathlib
 import sys
 
-from dotenv import load_dotenv
+sys.path.insert(0, str(pathlib.Path(__file__).parent / "steps"))
+from dotenv import load_dotenv  # noqa: E402
 
-load_dotenv()
+load_dotenv(pathlib.Path(__file__).parent / ".env")
 ok = True
 
 
@@ -18,42 +23,60 @@ def check(name, fn, fix):
         print(f"OK    {name}" + (f" ({detail})" if detail else ""))
     except Exception as e:  # noqa: BLE001
         ok = False
-        print(f"FAIL  {name}: {type(e).__name__}: {e}\n      fix: {fix}")
+        print(f"FAIL  {name}: {type(e).__name__}: {str(e)[:200]}\n      fix: {fix}")
 
 
 def pins():
-    want = {"langchain": "1.4.9", "langgraph": "1.2.20", "langchain-falkordb": "0.2.0", "langchain-openai": "1.7.4"}
-    got = {k: md.version(k) for k in want}
-    bad = {k: v for k, v in got.items() if v != want[k]}
+    want = {"langchain": "1.4.9", "langgraph": "1.2.20", "langchain-falkordb": "0.2.0",
+            "langchain-openai": "1.7.4", "falkordb": "1.8.1"}
+    bad = {k: md.version(k) for k in want if md.version(k) != want[k]}
     assert not bad, f"unexpected versions {bad}"
-    return ", ".join(f"{k} {v}" for k, v in got.items())
 
 
-def falkordb_up():
-    import falkordb
-    db = falkordb.FalkorDB(host="localhost", port=6379)
-    db.connection.ping()
-    mods = db.connection.execute_command("MODULE", "LIST")
-    ver = next(m[3] for m in mods if m[1] in (b"graph", "graph"))
-    return f"FalkorDB module version {ver}"
+def admin():
+    from store import admin_db
+    mods = admin_db().connection.execute_command("MODULE", "LIST")
+    v = next(int(m[3]) for m in mods if m[1] in (b"graph", "graph"))
+    return f"FalkorDB {v // 10000}.{v // 100 % 100}.{v % 100}"
 
 
-def checkpointer():
-    from langchain_falkordb.checkpoint import FalkorDBSaver
-    FalkorDBSaver(host="localhost", port=6379, database="user_verify")
-    import falkordb
-    falkordb.FalkorDB(host="localhost", port=6379).select_graph("user_verify").delete()
+def data():
+    from store import CATALOG, admin_db, graph_name, load_catalog, reset_customer, store_json
+    d = admin_db()
+    if CATALOG not in d.list_graphs():
+        load_catalog(d, store_json()["catalog"])
+    for cid in (1, 2):  # Alice and Bob
+        if graph_name(cid) not in d.list_graphs():
+            reset_customer(cid, d)
+    return "catalog, Alice and Bob loaded"
 
 
-def openai_key():
+def reader():
+    from store import CATALOG, graph_name, reader_db
+    r = reader_db()
+    name = r.select_graph(graph_name(1)).ro_query("MATCH (p:Person {me:true}) RETURN p.name").result_set
+    r.select_graph(CATALOG).ro_query("MATCH (p:Product) RETURN count(p)")
+    try:
+        r.select_graph(graph_name(1)).query("CREATE (:X)")
+        raise AssertionError("the read-only login could write")
+    except Exception as e:  # noqa: BLE001
+        if "could write" in str(e):
+            raise
+    return f"reads {name[0][0]}'s graph and the catalog; cannot write"
+
+
+def model_key():
+    assert os.getenv("MODEL"), "MODEL is empty"
     assert os.getenv("OPENAI_API_KEY"), "OPENAI_API_KEY is empty"
-    return "set (only needed for agent_live.py and 7_behavior_evals.py)"
+    return f"{os.environ['MODEL']}; only the live steps call it"
 
 
-check("Python 3.12+", lambda: (sys.version_info >= (3, 12)) or (_ for _ in ()).throw(RuntimeError(sys.version)), "install Python 3.12 (uv python install 3.12)")
-check("pinned packages", pins, "run: uv sync")
-check("FalkorDB on localhost:6379", falkordb_up, "run: docker run -d --name falkordb -p 6379:6379 -p 3000:3000 falkordb/falkordb:6.0.4")
-check("FalkorDBSaver creates a user graph", checkpointer, "check the FalkorDB check above first")
-check("OpenAI key", openai_key, "copy .env.example to .env and set OPENAI_API_KEY")
-print("\nAll good. Start with steps/1_threads.py." if ok else "\nFix the FAIL lines, then run this again.")
+check("Python 3.12+", lambda: None if sys.version_info >= (3, 12) else (_ for _ in ()).throw(RuntimeError(sys.version)),
+      "uv python install 3.12")
+check("pinned packages", pins, "uv sync")
+check("FalkorDB admin login", admin, "docker compose up -d (and check FALKORDB_* in .env match users.acl)")
+check("demo data", data, "check the admin login above first")
+check("read-only login", reader, "users.acl must hold the reader line with +info; then docker compose up -d --force-recreate")
+check("model setting", model_key, "cp .env.example .env, then set OPENAI_API_KEY")
+print("\nAll good. Try: uv run python stage.py prep" if ok else "\nFix the FAIL lines, then run this again.")
 sys.exit(0 if ok else 1)

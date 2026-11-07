@@ -1,34 +1,10 @@
-# Prototype notes (2026-11-06)
+# Build notes
 
-Working notes for the webinar repo. Versions: FalkorDB 6.0.4, langchain 1.4.9, langgraph 1.2.20,
-langchain-falkordb 0.2.0, falkordb-py 1.8.1, Python 3.12. No LLM yet (no API key on this machine).
+Facts checked while building the store demo. Versions: FalkorDB 6.0.4, langchain 1.4.9,
+langgraph 1.2.20, langchain-falkordb 0.2.0, falkordb-py 1.8.1, Python 3.12.
 
-| Step | File | Result |
-|---|---|---|
-| 1 threads | steps/1_threads.py | FalkorDBSaver with create_agent: thread survives a process restart. Works on LangChain 1.x. |
-| 2 facts | steps/memory.py, steps/2_3_facts_recall.py | MERGE keeps one node. Bug found: CREATE made a duplicate KNOWS edge on a repeated fact; fixed by matching the edge first. Job change sets `until`, history kept. |
-| 3 recall | steps/2_3_facts_recall.py | 3-hop intro path ~1.2-1.4 ms on a tiny graph (one run, not a benchmark). |
-| 4 leak + per user | steps/4_every_user.py | Shared graph: forgetting the user_id filter returns Bob's fact. user_alice graph: no filter, no leak. |
-| ACL | redis-cli | `~user_alice +GRAPH.RO_QUERY` login: reads own graph, write refused, other graph refused. |
-| QA chain read-only | steps/ro_graph.py | Stock FalkorDBGraph fails under a read-only login (schema refresh sends GRAPH.QUERY). 4-line subclass using ro_query works and refuses writes. Suggest a `read_only=True` option upstream. |
-
-Not done: anything that needs an LLM (agent tool calls, FalkorDBQAChain answers).
-
-## Multi-agent check (2026-11-06, `steps/5_multi_agent.py`, fake models, no cost)
-A supervisor (`create_agent` + FalkorDBSaver on `user_<uid>`) calls an intro subagent as a tool. Both get tools from `make_tools(uid)`.
-The subagent wrote 2 facts; the supervisor's `intro_path` read them back: `["Ravi","Mei","GraphCo"]`.
-Another user's graph (`user_bobtest`) was unchanged. Wiring check only; model behavior not tested.
-
-## Memory evals as Cypher checks (2026-11-06, `steps/6_evals.py`, no LLM)
-After a job change and a repeated fact, 4 checks pass: one current job per person, old job kept with an end date, no duplicate edges, no fact from another user.
-Negative test: a raw duplicate KNOWS edge and a bad second current job make the checks fail (counts go above 0).
-
-## Measured 2026-11-06 (afternoon)
-- Demo graph `user_liz` (fake names): 19,440 nodes, 117,622 edges. Whole network as text: 1,376,762 tokens (o200k). Intro answer: 88 tokens, 8–9 ms (`scripts_measure_demo.py`, `results_demo_measure.json`).
-- Merge failure is real: "Itziar Romano lives in Lisbon" attached to both people with that name.
-- Live agent (`steps/agent_live.py`, gpt-5.4-mini, 16 calls): 5/5 pass after the ro_graph column fix. Behavior evals (`steps/7_behavior_evals.py`, 9 calls): 4/4.
-- Found: RESULTSET_SIZE caps results at 10,000 rows silently; stock FalkorDBGraph.query returns bare rows so the QA chain answers "I don't know" ([[1]]); default query TIMEOUT is 1000 ms (a broad 2-hop scan timed out).
-- Clean 10,000-graph run (amb tenants, 6.0.4, 3 runs, nothing else running): read p50 0.49–0.64 ms, p99 1.2–2.1; with 8 writers p50 0.90–1.14; delete p50 0.16–0.34 ms; 291 KB/graph, 2.84 GB. File: ~/github/agent-memory-bench/results/tenants-6.0.4-clean2/tenants.json
+A real bug from the first prototype, kept for Part 3: saving the same fact twice with `CREATE`
+in place of `MERGE` made a duplicate edge (`steps/6_evals.py` brings it back on purpose).
 
 ## Store demo build (2026-11-07)
 Checked on FalkorDB 6.0.4 (falkordb-py 1.8.1), scratch graphs deleted after:
