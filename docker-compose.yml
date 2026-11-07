@@ -1,0 +1,14 @@
+# FalkorDB 6.0.4 with two logins (users.acl) and a named volume, so data survives a restart.
+# Local passwords only. For any server you can reach from outside, see README "Cloud machine".
+services:
+  falkordb:
+    image: falkordb/falkordb:6.0.4
+    container_name: lc-store-falkordb
+    ports: ["6379:6379", "3000:3000"]
+    environment:
+      REDIS_ARGS: "--aclfile /etc/falkordb/users.acl"
+    volumes:
+      - falkordb-data:/var/lib/falkordb/data
+      - ./${ACL_FILE:-users.acl}:/etc/falkordb/users.acl:ro
+volumes:
+  falkordb-data:

@@ -1,0 +1,2 @@
+user default on >admin-local-only ~* &* +@all
+user reader on >reader-local-only resetkeys ~user_c* ~store_catalog resetchannels -@all +graph.ro_query +info +ping

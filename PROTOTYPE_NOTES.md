@@ -29,3 +29,11 @@ Negative test: a raw duplicate KNOWS edge and a bad second current job make the 
 - Live agent (`steps/agent_live.py`, gpt-5.4-mini, 16 calls): 5/5 pass after the ro_graph column fix. Behavior evals (`steps/7_behavior_evals.py`, 9 calls): 4/4.
 - Found: RESULTSET_SIZE caps results at 10,000 rows silently; stock FalkorDBGraph.query returns bare rows so the QA chain answers "I don't know" ([[1]]); default query TIMEOUT is 1000 ms (a broad 2-hop scan timed out).
 - Clean 10,000-graph run (amb tenants, 6.0.4, 3 runs, nothing else running): read p50 0.49–0.64 ms, p99 1.2–2.1; with 8 writers p50 0.90–1.14; delete p50 0.16–0.34 ms; 291 KB/graph, 2.84 GB. File: ~/github/agent-memory-bench/results/tenants-6.0.4-clean2/tenants.json
+
+## Store demo build (2026-11-07)
+Checked on FalkorDB 6.0.4 (falkordb-py 1.8.1), scratch graphs deleted after:
+- `datetime()` fails ("Unknown function 'datetime'"); `timestamp()` and `localdatetime()` work. Times are passed in from Python as epoch ms.
+- `MATCH (n:Person|Customer)` fails (parse error at `|`). One `:Person` label with `me:true`.
+- `MERGE (a)-[r:W {current:true}]->(s)` works.
+- Read-only login: `~user_c* ~store_catalog -@all +graph.ro_query +info +ping`. Without `+info` the Python client cannot connect ("no permissions to run the 'info' command"). With it: reads user_c* and the catalog; write, GRAPH.LIST and other graphs are refused. Tested through the Python client (`scripts_load_store.py`).
+- `docker compose` with `REDIS_ARGS=--aclfile` and a read-only mounted `users.acl` starts on a new empty volume; data and logins survive `docker compose down` and `up`.
