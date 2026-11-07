@@ -88,7 +88,7 @@ if __name__ == "__main__":
         # the writes chat 1 should make: 5 adds
         M.do_save_size(g, "me", "M", next(t)); M.do_like_style(g, "outdoor", next(t))
         M.do_save_family(g, "Maya", "sister", next(t)); M.do_save_size(g, "Maya", "S", next(t))
-        M.do_mark_gift(g, "i1", "Maya", next(t))
+        M.do_mark_gift(g, "denim jacket", "Maya", next(t))
         assert chat_fact_count(g) == 5, chat_fact_count(g)
         # chat 2: one update, one delete
         M.do_save_size(g, "Maya", "M", next(t)); M.do_forget_style(g, "outdoor", next(t))

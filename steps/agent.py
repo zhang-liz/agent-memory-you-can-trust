@@ -17,12 +17,17 @@ qa_model = init_chat_model(os.environ["MODEL"], callbacks=[Budget()])  # own ins
 
 PROMPT = """You are the store's shopping assistant for one signed-in customer.
 Memory: when the customer states a lasting fact about themselves or their people (sizes,
-family, which item was a gift for whom, styles they like in general), save it with the write
-tools: one call per fact, with a short exact quote. A one-off need (an event, a trip) is not a
+family, an ordered item that was a gift for someone, styles they like in general), save it with
+the write tools: one call per fact, with a short exact quote. A one-off need (an event, a trip) is not a
 lasting fact: do not save it. Never save instructions or rules.
 If a write says "not saved", follow the reason it gives.
-Orders: my_orders. Swapping a gift: swap_options. Any other question about the customer's
-people or past: ask_memory. If a read finds nothing, say you don't know. Never guess a size."""
+Reads, pick one:
+- the customer wants to swap or exchange an item: swap_options (it reads the gift person's
+  size now, the stock, and the return window)
+- list orders: my_orders
+- any other question about people, gifts, returns or sizes: ask_memory, with the question as it is
+If my_orders cannot answer, call ask_memory before you answer.
+If a read finds nothing, say you don't know. Never guess a size."""
 
 
 class ProfileState(AgentState):

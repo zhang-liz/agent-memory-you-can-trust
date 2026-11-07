@@ -22,7 +22,7 @@ cat = M.read_graph("store_catalog")
 @tool
 def my_orders() -> str:
     """The customer's orders: item ids, names, sizes, dates, returns and gift marks."""
-    return str(M.do_my_orders(rg))
+    return str(M.do_my_orders(rg, gifts=True))
 
 
 @tool

@@ -47,10 +47,10 @@ try:
     assert M.do_save_family(g, "Noah", "cousin", next(t)).startswith("updated")
     assert q("MATCH (:Person {me:true})-[r:FAMILY]->(:Person {name:'Noah'}) RETURN r.role, r.current ORDER BY r.since") == [["friend", False], ["cousin", True]]
     # mark_gift: exactly one FOR edge; an item already marked is refused
-    assert M.do_mark_gift(g, "i1", "Maya", next(t)).startswith("added")
-    assert M.do_mark_gift(g, "i1", "Maya", next(t)).startswith("no change")
-    assert M.do_mark_gift(g, "i1", "Noah", next(t)).startswith("not saved")
-    assert M.do_mark_gift(g, "i99", "Maya", next(t)).startswith("not saved")
+    assert M.do_mark_gift(g, "denim jacket", "Maya", next(t)).startswith("added")
+    assert M.do_mark_gift(g, "denim jacket", "Maya", next(t)).startswith("no change")
+    assert M.do_mark_gift(g, "Denim Jacket", "Noah", next(t)).startswith("not saved")
+    assert M.do_mark_gift(g, "ski boots", "Maya", next(t)).startswith("not saved")
     assert q("MATCH (:Item {id:'i1'})-[f:FOR]->() RETURN count(f)") == [[1]]
 
     # check_write: quote, known person, name
@@ -61,6 +61,12 @@ try:
     assert "not a known person" in M.check_write(g, "Jessica wears a large", "Jessica wears a large", person="Jessica")
     assert "does not look like" in M.check_write(g, "my sister wears S", "my sister", new_name="my sister")
     assert M.check_write(g, last, "Maya", new_name="Maya") is None
+    # the value must be in the quote (a real bad write from a live run, 2026-11-07:
+    # "Maya is a medium now" was saved as save_family("Maya", "friend"))
+    assert "does not say 'friend'" in M.check_write(g, "Maya is a medium now.", "Maya is a medium now", value="friend")
+    assert M.check_write(g, "Maya is a medium now.", "Maya is a medium now", value="M") is None
+    assert M.check_write(g, "My sister Maya wears a small.", "My sister Maya", value="sister") is None
+    assert "does not say 'L'" in M.check_write(g, last, "Maya wears a small", value="L")
     # a refused write saves nothing (same path as the tool)
     before = chat_facts()
     reason = M.check_write(g, "Jessica wears a large", "Jessica wears a large", person="Jessica")

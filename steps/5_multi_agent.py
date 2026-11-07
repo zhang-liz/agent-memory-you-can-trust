@@ -50,12 +50,12 @@ if __name__ == "__main__":
     g = db.select_graph(graph_name(ME))
     t = now_ms()
     M.do_save_family(g, "Maya", "sister", t); M.do_save_size(g, "Maya", "M", t + 1)
-    M.do_mark_gift(g, "i1", "Maya", t + 2)
+    M.do_mark_gift(g, "denim jacket", "Maya", t + 2)
     other_before = db.select_graph(graph_name(OTHER)).ro_query("MATCH (n) RETURN count(n)").result_set
     try:
         sup = Fake(messages=iter([call("returns", {"task": "Can she swap the denim jacket, item i1?"}, 1),
                                   AIMessage("Yes, swap to M.")]))
-        sub = Fake(messages=iter([call("swap_options", {"item_id": "i1"}, 2),
+        sub = Fake(messages=iter([call("swap_options", {"item": "denim jacket"}, 2),
                                   AIMessage("Maya wears M now and M is in stock: swap is fine.")]))
         supervisor, returns_agent, reads = build_team(ME, sup, sub, Fake(messages=iter([])))
         out = supervisor.invoke({"messages": [("user", "Can I swap the jacket I bought my sister for her size?")]},
