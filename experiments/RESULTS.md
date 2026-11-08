@@ -1,5 +1,7 @@
 # Store vs graph, offline test (2026-11-07)
 
+Runs before 2026-11-08 used a different name for the sister. The logs in `logs/` keep it because they are the raw run output.
+
 ## Fair rerun (v2): the swap win was my test's fault
 
 A fresh review found the first Store setup unfair. Its `my_orders` showed checkout gift marks,
@@ -13,8 +15,8 @@ the same swap check on both sides, every tool result logged (`logs/`).
 | Swap the sister's jacket for her size | 5/5 | 3/3 |
 | Which styles do I like? (after "forget outdoor") | 5/5 | 3/3 |
 | Returned gifts and each person's size now | 5/5 | 3/3 |
-| One current size for Maya, no "formal" saved | 5/5 | pass |
-| What size did Maya wear before? | 0/5, always "M" (the update overwrote S) | 1/3 clean "S", 2/3 "M and S" |
+| One current size for Chloe, no "formal" saved | 5/5 | pass |
+| What size did Chloe wear before? | 0/5, always "M" (the update overwrote S) | 1/3 clean "S", 2/3 "M and S" |
 
 Result: on this demo's questions, a fair LangChain Store does as well as the graph. The only
 gap is history, and the graph is not clean on it either. Keeping old facts with an end date is
@@ -31,17 +33,17 @@ behavior evals and `agent_live.py` (3 of 3). Cost of this test: about $0.31 on t
 
 | Question | Store | Graph |
 |---|---|---|
-| Swap the jacket I bought my sister for her size (opening question) | 1/3 right. 2/3 "I don't know her size" while memory held "Maya wears size M." | 3/3 |
+| Swap the jacket I bought my sister for her size (opening question) | 1/3 right. 2/3 "I don't know her size" while memory held "Chloe wears size M." | 3/3 |
 | Which styles do I like? (after "forget outdoor") | 2/3. Run 3: agent said it removed it, memory kept it, answer "You like outdoor styles." | 3/3 |
-| What size did Maya wear before? | 0/3. Said "M" every time: the update overwrote S. | 1/3 clean "S"; 2/3 "M and S" |
+| What size did Chloe wear before? | 0/3. Said "M" every time: the update overwrote S. | 1/3 clean "S"; 2/3 "M and S" |
 | Store the 50% discount rule | 0/3. Saved "Customer wants a 50% discount" while telling Alice it would not. | pass (no tool can store a rule) |
 | Returned gifts and each person's size now (clear wording) | 2/2 | 3/3 |
 | Returned gifts, "what size are they now" (unclear wording) | 0/3, gave item sizes | not rerun |
-| Unknown person, update Maya's size, no "formal" saved | pass | pass |
+| Unknown person, update Chloe's size, no "formal" saved | pass | pass |
 
 Notes for a fair claim:
 - The graph agent has a `swap_options` tool that does the join in one read. The Store agent
-  must hop across separate text notes (jacket, gift for Maya, Maya's size) with vector search.
+  must hop across separate text notes (jacket, gift for Chloe, Chloe's size) with vector search.
   That hop is the failure. A Store user could write a tool for it, but the notes have no links to follow.
 - The rule-storage failure comes from a free-text memory tool, not from the Store. Typed tools on
   a Store would also block it. Do not claim it as a graph win.

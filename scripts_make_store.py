@@ -25,9 +25,9 @@ assert next(o for o in a["orders"] if jacket in o["items"])["days_ago"] < 30, "j
 denim = next(p for p in data["catalog"] if p["name"] == "Denim Jacket")
 assert denim["stock"]["M"] > 0, "M in stock for the swap"
 gifts = [(i["name"], i["gift_for"]) for i in items.values() if i["returned_days_ago"] and i["gift_for"]]
-assert sorted(gifts) == [("Canvas Overshirt", "Noah"), ("Wool Scarf", "Maya")], gifts
+assert sorted(gifts) == [("Canvas Overshirt", "Noah"), ("Wool Scarf", "Chloe")], gifts
 assert not any(s["person"] == "Alice" for s in a["sizes"]), "no size for Alice: 'I wear a medium' must be an add"
-assert not any(s["person"] == "Maya" for s in a["sizes"]), "Maya's size comes only from the chats"
+assert not any(s["person"] == "Chloe" for s in a["sizes"]), "Chloe's size comes only from the chats"
 
 # generated customers: same every time, no blocked names
 sample = [customer(i) for i in range(5, 2005)]

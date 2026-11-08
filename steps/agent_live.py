@@ -13,9 +13,9 @@ from store import graph_name, reset_customer
 
 ib = __import__("6_evals")
 ALICE, BOB = 1, 2
-CHAT1 = ("I wear a medium, and I like outdoor stuff. My sister Maya wears a small. The denim jacket in my "
-         "last order was a gift for Maya. I need something formal for a wedding on Saturday.")
-CHAT2 = "Maya is a medium now. And forget that I like outdoor stuff."
+CHAT1 = ("I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket in my "
+         "last order was a gift for Chloe. I need something formal for a wedding on Saturday.")
+CHAT2 = "Chloe is a medium now. And forget that I like outdoor stuff."
 SWAP = "Can I swap the jacket I bought my sister for her size?"
 RESTART_Q = "What was in my last order?"
 UNKNOWN = "What size does Jessica wear?"
@@ -55,7 +55,7 @@ def rest(a):
     say(a, "chat-0", RESTART_Q)  # the restart thread: read only
     assert ib.chat_fact_count(graph()) == 5, "the restart thread wrote a fact"
     say(a, "chat-2", CHAT2)
-    rows = graph().ro_query("""MATCH (:Person {name:'Maya'})-[r:WEARS_SIZE]->(z) RETURN z.name, r.current
+    rows = graph().ro_query("""MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE]->(z) RETURN z.name, r.current
                                ORDER BY r.since""").result_set
     assert rows == [["S", False], ["M", True]], rows
     reply = say(a, "chat-3", SWAP)
@@ -69,12 +69,12 @@ def rest(a):
     qa = [(q, rows) for q, rows in M.QUERY_LOG if "returned_at" in q and "FOR" in q and "WEARS_SIZE" in q]
     assert qa, "the open question did not go through ask_memory with FOR and WEARS_SIZE"
     print("open question Cypher (written by the model):\n" + qa[-1][0] + "\nrows:", qa[-1][1])
-    rows = sorted((r.get("for_person") or next(v for k, v in r.items() if v in ("Maya", "Noah")),
+    rows = sorted((r.get("for_person") or next(v for k, v in r.items() if v in ("Chloe", "Noah")),
                    next(v for v in r.values() if v in ("XS", "S", "M", "L", "XL"))) for r in qa[-1][1])
-    assert rows == [("Maya", "M"), ("Noah", "L")], f"the model's query must return each person's size now: {rows}"
+    assert rows == [("Chloe", "M"), ("Noah", "L")], f"the model's query must return each person's size now: {rows}"
     print("Bob, same question:")
     reply = say(build_agent(BOB), "chat-1", OPEN_Q)
-    assert "Maya" not in reply and "Noah" not in reply
+    assert "Chloe" not in reply and "Noah" not in reply
     assert "Ellen" in reply and "S" in reply, "Bob gets his own answer: Ellen, size S"
     print(ib.run_checks(graph(), ALICE))
 

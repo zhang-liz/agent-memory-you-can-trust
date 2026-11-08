@@ -12,7 +12,7 @@ from faker import Faker
 SEED = 20261209
 SIZES = ["XS", "S", "M", "L", "XL"]
 STYLES = ["casual", "formal", "outdoor", "sporty"]
-BLOCKED_NAMES = {"priya", "acme", "sarah chen", "sarah"}  # never on stage or in the data
+BLOCKED_NAMES = {"priya", "acme", "sarah chen", "sarah", "maya"}  # never on stage or in the data
 
 # ---------------------------------------------------------------- catalog
 _JACKETS = ["Denim Jacket", "Field Jacket", "Rain Shell", "Quilted Vest", "Wool Overcoat",
@@ -56,10 +56,10 @@ def alice():
     """Customer 1. Three beats depend on this seed (build plan, section 2).
 
     - The Denim Jacket in S, bought 6 days ago (inside the 30-day window), NOT marked as a gift:
-      chat 1 has to mark it for Maya.
-    - Two returned gifts marked at checkout: a Wool Scarf for Maya, a Canvas Overshirt for Noah.
+      chat 1 has to mark it for Chloe.
+    - Two returned gifts marked at checkout: a Wool Scarf for Chloe, a Canvas Overshirt for Noah.
     - Noah is a friend from earlier memory (src 'seed') with a current size, so the open
-      question can name each person's size now. Maya's size comes only from the chats.
+      question can name each person's size now. Chloe's size comes only from the chats.
     - No size for Alice herself, so "I wear a medium" in chat 1 is an add.
     """
     return {
@@ -67,7 +67,7 @@ def alice():
         "orders": [
             {"id": "o1001", "days_ago": 6, "items": [_item("i1", "Denim Jacket", "S")]},
             {"id": "o0907", "days_ago": 61, "items": [
-                _item("i2", "Wool Scarf", "OS", returned_days_ago=52, gift_for="Maya"),
+                _item("i2", "Wool Scarf", "OS", returned_days_ago=52, gift_for="Chloe"),
                 _item("i3", "Canvas Overshirt", "L", returned_days_ago=50, gift_for="Noah")]},
             {"id": "o0811", "days_ago": 88, "items": [_item("i4", "Flannel Shirt", "M")]},
         ],

@@ -87,16 +87,16 @@ if __name__ == "__main__":
         t = iter(range(now_ms(), now_ms() + 10**9, 1000))
         # the writes chat 1 should make: 5 adds
         M.do_save_size(g, "me", "M", next(t)); M.do_like_style(g, "outdoor", next(t))
-        M.do_save_family(g, "Maya", "sister", next(t)); M.do_save_size(g, "Maya", "S", next(t))
-        M.do_mark_gift(g, "denim jacket", "Maya", next(t))
+        M.do_save_family(g, "Chloe", "sister", next(t)); M.do_save_size(g, "Chloe", "S", next(t))
+        M.do_mark_gift(g, "denim jacket", "Chloe", next(t))
         assert chat_fact_count(g) == 5, chat_fact_count(g)
         # chat 2: one update, one delete
-        M.do_save_size(g, "Maya", "M", next(t)); M.do_forget_style(g, "outdoor", next(t))
+        M.do_save_size(g, "Chloe", "M", next(t)); M.do_forget_style(g, "outdoor", next(t))
         r = run_checks(g)
         show(r)
         assert set(r.values()) == {"PASS"}
-        print("\nbring back the CREATE bug, save Maya's size twice:")
-        bring_back_create_bug(g, "Maya", "M")
+        print("\nbring back the CREATE bug, save Chloe's size twice:")
+        bring_back_create_bug(g, "Chloe", "M")
         r = run_checks(g, names=STAGE)
         show(r)
         assert r["No duplicate current edges"] == "FAIL" and r["One current size per person"] == "PASS"

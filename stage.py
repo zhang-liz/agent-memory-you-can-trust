@@ -66,7 +66,7 @@ elif beat == "chat1":
     cypher(alice, "MATCH (:Person {me:true})-[r:LIKES]->(:Style {name:'formal'}) RETURN count(r) AS likes_formal")
 elif beat == "chat2":
     turn(ALICE, "chat-2", live.CHAT2)
-    cypher(alice, "MATCH (:Person {name:'Maya'})-[r:WEARS_SIZE]->(z:Size) RETURN z.name AS size, r.current AS current, r.until AS until_at ORDER BY r.since")
+    cypher(alice, "MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE]->(z:Size) RETURN z.name AS size, r.current AS current, r.until AS until_at ORDER BY r.since")
 elif beat == "swap":
     turn(ALICE, "chat-3", live.SWAP)
 elif beat == "unknown":
@@ -88,8 +88,8 @@ elif beat == "evals":
     for k, v in ev.run_checks(alice, names=ev.STAGE).items():
         print(f"{v}  {k}")
     if "--break" in sys.argv:
-        print("\nCREATE in place of MERGE, Maya's size saved twice:")
-        ev.bring_back_create_bug(alice, "Maya", "M")
+        print("\nCREATE in place of MERGE, Chloe's size saved twice:")
+        ev.bring_back_create_bug(alice, "Chloe", "M")
         for k, v in ev.run_checks(alice, names=ev.STAGE).items():
             print(f"{v}  {k}")
 elif beat == "behavior":  # 5 checks on the agent's replies; Alice's graph as the show left it

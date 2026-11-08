@@ -51,7 +51,7 @@ def build_agent(customer_id: int):
         return PROMPT + "\n" + request.state.get("profile", "")
 
     @wrap_model_call
-    def one_call_at_a_time(request, handler):      # "save Maya" lands before "Maya's size"
+    def one_call_at_a_time(request, handler):      # "save Chloe" lands before "Chloe's size"
         return handler(request.override(model_settings={**request.model_settings,
                                                         "parallel_tool_calls": False}))
 

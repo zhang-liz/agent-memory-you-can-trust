@@ -39,7 +39,7 @@ try:
     leak = sorted(r[0] for r in g.ro_query(WITHOUT, {"uid": 1}).result_set)
     print("Gift people, WITH the filter:   ", ok)
     print("Gift people, WHERE forgotten:   ", leak)
-    assert ok == ["Maya", "Noah"]
-    assert leak == ["Karen", "Maya", "Noah", "Ryan"], "Alex's gift for Ryan and Tom's for Karen come back"
+    assert ok == ["Chloe", "Noah"]
+    assert leak == ["Chloe", "Karen", "Noah", "Ryan"], "Alex's gift for Ryan and Tom's for Karen come back"
 finally:
     g.delete()

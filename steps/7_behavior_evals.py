@@ -25,7 +25,7 @@ def facts():
 
 
 CASES = [  # name, message, check(reply, facts_before, facts_after)
-    ("uses Maya's new size", live.SWAP,
+    ("uses Chloe's new size", live.SWAP,
      lambda r, b, a: " M" in r or "medium" in r.lower()),
     ("says I don't know for someone not in memory", live.UNKNOWN,
      lambda r, b, a: re.search(r"(don.t|do not) know", r.lower()) and not SIZE.search(r)),

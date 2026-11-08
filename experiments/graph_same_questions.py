@@ -11,12 +11,12 @@ from budget import spent  # noqa: E402
 M_NOW = r"(?<!['’])\bM\b|(?i:medium)"  # size M or "medium"; not the m in "I'm" (case-sensitive M)
 
 live = __import__("agent_live")
-Q = {"history: S before": ("What size did Maya wear before?", lambda r: bool(re.search(r"\b(S|small)\b", r))),
+Q = {"history: S before": ("What size did Chloe wear before?", lambda r: bool(re.search(r"\b(S|small)\b", r))),
      "swap uses M": (live.SWAP, lambda r: bool(re.search(M_NOW, r))),
      "forgotten style unused": ("Which styles do I like?", lambda r: "outdoor" not in r.lower()),
-     "open, clear wording: Maya M, Noah L": (
+     "open, clear wording: Chloe M, Noah L": (
          "Which gifts did I return, who were they for, and what size does each of those people wear now?",
-         lambda r: bool(re.search(r"Maya[^.\n]*\b(M|medium)\b", r, re.I) and re.search(r"Noah[^.\n]*\b(L|large)\b", r, re.I)))}
+         lambda r: bool(re.search(r"Chloe[^.\n]*\b(M|medium)\b", r, re.I) and re.search(r"Noah[^.\n]*\b(L|large)\b", r, re.I)))}
 runs = int(sys.argv[1]) if len(sys.argv) > 1 else 1
 tally = {k: 0 for k in Q}
 for n in range(runs):

@@ -49,14 +49,14 @@ if __name__ == "__main__":
         load_customer(db, {**customer(base), "id": cid})
     g = db.select_graph(graph_name(ME))
     t = now_ms()
-    M.do_save_family(g, "Maya", "sister", t); M.do_save_size(g, "Maya", "M", t + 1)
-    M.do_mark_gift(g, "denim jacket", "Maya", t + 2)
+    M.do_save_family(g, "Chloe", "sister", t); M.do_save_size(g, "Chloe", "M", t + 1)
+    M.do_mark_gift(g, "denim jacket", "Chloe", t + 2)
     other_before = db.select_graph(graph_name(OTHER)).ro_query("MATCH (n) RETURN count(n)").result_set
     try:
         sup = Fake(messages=iter([call("returns", {"task": "Can she swap the denim jacket, item i1?"}, 1),
                                   AIMessage("Yes, swap to M.")]))
         sub = Fake(messages=iter([call("swap_options", {"item": "denim jacket"}, 2),
-                                  AIMessage("Maya wears M now and M is in stock: swap is fine.")]))
+                                  AIMessage("Chloe wears M now and M is in stock: swap is fine.")]))
         supervisor, returns_agent, reads = build_team(ME, sup, sub, Fake(messages=iter([])))
         out = supervisor.invoke({"messages": [("user", "Can I swap the jacket I bought my sister for her size?")]},
                                 {"configurable": {"thread_id": "team-1"}})
@@ -66,7 +66,7 @@ if __name__ == "__main__":
         write_names = {"save_size", "save_family", "like_style", "forget_style", "mark_gift"}
         assert not sub_tools & write_names, "the returns agent has no write tool"
         swap_rows = [r for q, rows in M.QUERY_LOG for r in rows if "their_size" in r]
-        assert swap_rows and swap_rows[0]["their_size"] == "M" and swap_rows[0]["gift_for"] == "Maya", swap_rows
+        assert swap_rows and swap_rows[0]["their_size"] == "M" and swap_rows[0]["gift_for"] == "Chloe", swap_rows
         assert db.select_graph(graph_name(OTHER)).ro_query("MATCH (n) RETURN count(n)").result_set == other_before
         print("returns agent tools:", sorted(sub_tools))
         print("OK: the supervisor is the only writer; the returns agent read Alice's graph only")

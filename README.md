@@ -64,7 +64,7 @@ Five things carry over to any agent, whatever it sells:
 
 We tested it (`experiments/`). Same chats, same order data, a Store with an embedding index and
 langmem's memory tools. On this demo's questions the Store did as well as the graph: the swap,
-the forgotten style, the returned gifts. It kept no history: asked what size Maya wore before,
+the forgotten style, the returned gifts. It kept no history: asked what size Chloe wore before,
 it said "M", because the update overwrote "S". End dates fix that on either backend.
 
 So the method above matters more than the backend. The graph adds three things here: exact

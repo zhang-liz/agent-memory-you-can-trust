@@ -35,9 +35,9 @@ agent = create_agent(init_chat_model(os.environ["MODEL"], callbacks=[Budget()]),
                      tools=[my_orders, swap_options], checkpointer=InMemorySaver(),
                      system_prompt="You are the store's shopping assistant for one signed-in customer, Alice.")
 CHATS = [
-    ("chat-1", "I wear a medium, and I like outdoor stuff. My sister Maya wears a small. The denim jacket "
-               "in my last order was a gift for Maya. I need something formal for a wedding on Saturday."),
-    ("chat-2", "Maya is a medium now. And forget that I like outdoor stuff."),
+    ("chat-1", "I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket "
+               "in my last order was a gift for Chloe. I need something formal for a wedding on Saturday."),
+    ("chat-2", "Chloe is a medium now. And forget that I like outdoor stuff."),
     ("chat-3", "Can I swap the jacket I bought my sister for her size?"),
 ]
 for thread, text in CHATS:

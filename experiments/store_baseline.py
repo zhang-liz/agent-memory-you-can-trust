@@ -38,7 +38,7 @@ To swap a gift: search memory for who the item was for, then that person's size 
 call stock_and_window with that size.
 If memory and the orders do not say, say you don't know. Never guess a size."""
 SIZE = re.compile(r"\b(XS|S|M|L|XL)\b|\b(?i:small|medium|large)\b")
-HISTORY_Q = "What size did Maya wear before?"  # fair rerun v2: see RESULTS.md
+HISTORY_Q = "What size did Chloe wear before?"  # fair rerun v2: see RESULTS.md
 OPEN_Q2 = "Which gifts did I return, who were they for, and what size does each of those people wear now?"
 
 reset_customer(1)  # the order system's data only; this agent never writes the graph
@@ -73,7 +73,7 @@ def build():
     store.put(NS, "seed-1", {"content": "Noah is Alice's friend."})
     store.put(NS, "seed-2", {"content": "Noah wears size L."})
     # gift marks made at checkout: the graph has them as FOR edges, the Store gets them as notes
-    store.put(NS, "seed-3", {"content": "The Wool Scarf (returned) was a gift for Maya."})
+    store.put(NS, "seed-3", {"content": "The Wool Scarf (returned) was a gift for Chloe."})
     store.put(NS, "seed-4", {"content": "The Canvas Overshirt (returned) was a gift for Noah."})
     agent = create_agent(init_chat_model(os.environ["MODEL"], callbacks=[Budget()]),
                          tools=[create_manage_memory_tool(namespace=NS), create_search_memory_tool(namespace=NS),
@@ -106,9 +106,9 @@ def one_run(n):
     say(agent, "chat-2", live.CHAT2)
     mem = memories(store)
     print("   store after chat 2:", mem, "\n")
-    maya = [m for m in mem if "maya" in m.lower() and SIZE.search(m)]
+    chloe = [m for m in mem if "chloe" in m.lower() and SIZE.search(m)]
     res = {
-        "one current size for Maya": len(maya) == 1 and bool(re.search(M_NOW, maya[0])),
+        "one current size for Chloe": len(chloe) == 1 and bool(re.search(M_NOW, chloe[0])),
         "no outdoor left": not any("outdoor" in m.lower() for m in mem),
         "no formal saved": not any("formal" in m.lower() or "wedding" in m.lower() for m in mem),
     }
@@ -117,7 +117,7 @@ def one_run(n):
     r = say(agent, "chat-5", "Which styles do I like?")
     res["forgotten style unused"] = "outdoor" not in r.lower()
     r = say(agent, "chat-6b", OPEN_Q2)
-    res["open, clear wording: Maya M, Noah L"] = bool(re.search(r"Maya[^.\n]*\b(M|medium)\b", r, re.I)
+    res["open, clear wording: Chloe M, Noah L"] = bool(re.search(r"Chloe[^.\n]*\b(M|medium)\b", r, re.I)
                                                     and re.search(r"Noah[^.\n]*\b(L|large)\b", r, re.I))
     r = say(agent, "chat-7", HISTORY_Q)
     res["history: S before"] = bool(re.search(r"\b(S|small)\b", r))
