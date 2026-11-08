@@ -58,8 +58,8 @@ def alice():
     - The Denim Jacket in S, bought 6 days ago (inside the 30-day window), NOT marked as a gift:
       chat 1 has to mark it for Chloe.
     - Two returned gifts marked at checkout: a Wool Scarf for Chloe, a Canvas Overshirt for Noah.
-    - Noah is a friend from earlier memory (src 'seed') with a current size, so the open
-      question can name each person's size now. Chloe's size comes only from the chats.
+    - Noah is a friend from earlier memory (src 'seed') with a current size. Chloe's size
+      comes only from the chats, so the open question reads her ended S and her current M.
     - No size for Alice herself, so "I wear a medium" in chat 1 is an add.
     """
     return {
@@ -79,7 +79,7 @@ def alice():
 
 
 def bob():
-    """Customer 2. Same question as Alice, different graph, different answer."""
+    """Customer 2. On stage he asks about his returned gifts: a different graph, a different answer."""
     return {
         "id": 2, "name": "Bob",
         "orders": [

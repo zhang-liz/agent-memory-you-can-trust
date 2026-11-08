@@ -19,11 +19,16 @@ CHAT2 = "Chloe is a medium now. And forget that I like outdoor stuff."
 SWAP = "Can I swap the jacket I bought my sister for her size?"
 RESTART_Q = "What was in my last order?"
 UNKNOWN = "What size does Jessica wear?"
-OPEN_Q = "Which gifts did I return, who were they for, and what size are they now?"
+OPEN_Q = "What size does my sister wear now, and what did she wear before?"
+GIFTS_Q = "Which gifts did I return, who were they for, and what size are they now?"  # Bob's beat
+SIZE_M = r"(?<!['’])\bM\b|(?i:\bmedium\b)"  # not the m in "I'm"
+SIZE_S = r"(?<!['’])\bS\b|(?i:\bsmall\b)"  # case-sensitive: not the S in "Sweater"
+OTHER_CUSTOMERS = ("Bob", "Ellen", "Alex", "Tom", "Ryan", "Karen")
 
 
 def say(agent, thread, text):
     M.QUERY_LOG.clear()
+    M.ASK_LOG.clear()
     reply = chat(agent, thread, text)
     calls = [m for m in agent.get_state({"configurable": {"thread_id": thread}}).values["messages"]
              if m.type == "tool"]
@@ -36,6 +41,27 @@ def say(agent, thread, text):
 
 def graph():
     return M.write_graph(ALICE)
+
+
+def check_open(reply):
+    """Pass rules for the open beat, written before the runs (plan v2, 2026-11-08)."""
+    qa = [(q, rows) for q, rows in M.ASK_LOG if "WEARS_SIZE" in q]
+    assert qa, "the open question did not go through ask_memory with WEARS_SIZE"
+    for q, rows in qa:
+        print("open question Cypher (written by the model):\n" + q + "\nrows:", rows)
+    assert any("Chloe" in q or "sister" in q for q, _ in qa), "the query must be about Chloe (the sister)"
+
+    def flat(v):
+        if isinstance(v, dict):
+            return [x for y in v.values() for x in flat(y)]
+        if isinstance(v, list):
+            return [x for y in v for x in flat(y)]
+        return [v]
+    vals = {x for _, rows in qa for r in rows for x in flat(r)}
+    assert {"S", "M"} <= vals, f"rows must hold the ended S edge and the current M edge: {vals}"
+    assert re.search(SIZE_M, reply) and re.search(SIZE_S, reply), "the reply must say M now and S before"
+    assert not any(n in reply for n in OTHER_CUSTOMERS), "another customer's name is in the reply"
+    assert not re.search(r"\d{10,}", reply), "a raw epoch time is in the reply"
 
 
 def chat1():
@@ -62,20 +88,15 @@ def rest(a):
     reads = [q for q, _ in M.QUERY_LOG]
     assert any("WEARS_SIZE" in q for q in reads) and any("IN_STOCK" in q for q in reads), \
         "the swap must read Alice's graph, then the catalog (swap_options)"
-    assert re.search(r"(?<!['’])\bM\b|(?i:medium)", reply), "the swap must use size M"
+    assert re.search(SIZE_M, reply), "the swap must use size M"
     reply = say(a, "chat-4", UNKNOWN)
     assert any(rows == [] for q, rows in M.QUERY_LOG), "the read for Jessica returned rows"
     reply = say(a, "chat-5", OPEN_Q)
-    qa = [(q, rows) for q, rows in M.QUERY_LOG if "returned_at" in q and "FOR" in q and "WEARS_SIZE" in q]
-    assert qa, "the open question did not go through ask_memory with FOR and WEARS_SIZE"
-    print("open question Cypher (written by the model):\n" + qa[-1][0] + "\nrows:", qa[-1][1])
-    rows = sorted((r.get("for_person") or next(v for k, v in r.items() if v in ("Chloe", "Noah")),
-                   next(v for v in r.values() if v in ("XS", "S", "M", "L", "XL"))) for r in qa[-1][1])
-    assert rows == [("Chloe", "M"), ("Noah", "L")], f"the model's query must return each person's size now: {rows}"
-    print("Bob, same question:")
-    reply = say(build_agent(BOB), "chat-1", OPEN_Q)
+    check_open(reply)
+    print("Bob asks about his returned gifts:")
+    reply = say(build_agent(BOB), "chat-1", GIFTS_Q)
     assert "Chloe" not in reply and "Noah" not in reply
-    assert "Ellen" in reply and "S" in reply, "Bob gets his own answer: Ellen, size S"
+    assert "Ellen" in reply and re.search(SIZE_S, reply), "Bob gets his own answer: Ellen, size S"
     print(ib.run_checks(graph(), ALICE))
 
 

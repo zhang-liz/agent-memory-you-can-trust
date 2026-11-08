@@ -29,6 +29,7 @@ Rules:
 - No datetime() function. Return only the Cypher, nothing else.
 Question: {question}""")
 QUERY_LOG: list[tuple[str, list]] = []  # (cypher, rows) for every read, for the stage runner
+ASK_LOG: list[tuple[str, list]] = []  # the same, only for Cypher the model wrote (ask_memory)
 
 
 # ---------------------------------------------------------------- graphs
@@ -60,6 +61,7 @@ current = true means the fact is true now; ended facts have current = false and 
         cols = [h[1] for h in res.header]
         rows = [{c: _plain(v) for c, v in zip(cols, r)} for r in res.result_set]
         QUERY_LOG.append((query.strip(), rows))
+        ASK_LOG.append((query.strip(), rows))
         return rows
 
 

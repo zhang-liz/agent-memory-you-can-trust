@@ -1,0 +1,54 @@
+[chat-1] customer: I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket in my last order was a gift for Chloe. I need something formal for a wedding on Saturday.
+   save_size: added: me wears M
+   like_style: added: likes outdoor
+   save_family: added: Chloe is your sister
+   save_size: added: Chloe wears S
+   mark_gift: added: the Denim Jacket (item i1) was a gift for Chloe
+   agent: Got it — I’ve saved that:
+
+- You wear a medium
+- You like outdoor styles
+- Chloe is your sister
+- Chloe wears a small
+- The denim jacket in your last order was a gift for Chloe
+
+For the wedding on Saturday, I can help you look for formal options.
+
+facts written by chat: 5 [['Alice', 'FAMILY', 'Chloe'], ['Alice', 'WEARS_SIZE', 'M'], ['Alice', 'LIKES', 'outdoor'], ['Chloe', 'WEARS_SIZE', 'S'], ['Denim Jacket', 'FOR', 'Chloe']]
+[chat-0] customer: What was in my last order?
+   my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793648901367, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 
+   agent: Your last order was a **Denim Jacket** in size **S**.
+
+PREP_EXIT 0
+
+Customer: Chloe is a medium now. And forget that I like outdoor stuff.
+Agent:    Got it. I’ve saved that Chloe wears M now, and I’ve removed outdoor as a current style preference.
+
+   MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE]->(z:Size) RETURN z.name AS size, r.current AS current, r.until AS until_at ORDER BY r.since
+   size  current  until_at
+   S     False    Nov 08  
+   M     True             
+CHAT2_EXIT 0
+
+Customer: What size does my sister wear now, and what did she wear before?
+Agent:    Your sister wears size M now and wore size S before.
+
+   MATCH (me:Person {me:true})-[:FAMILY {role:'sister', current:true}]->(sister:Person)
+   OPTIONAL MATCH (sister)-[w:WEARS_SIZE]->(sizeNow:Size)
+   WHERE w.current = true
+   OPTIONAL MATCH (sister)-[w2:WEARS_SIZE]->(sizeBefore:Size)
+   WHERE w2.current = false
+   RETURN sister.name AS sister, sizeNow.name AS size_now, collect(DISTINCT sizeBefore.name) AS size_before
+   sister  size_now  size_before
+   Chloe   M         ['S']      
+
+open question Cypher (written by the model):
+MATCH (me:Person {me:true})-[:FAMILY {role:'sister', current:true}]->(sister:Person)
+OPTIONAL MATCH (sister)-[w:WEARS_SIZE]->(sizeNow:Size)
+WHERE w.current = true
+OPTIONAL MATCH (sister)-[w2:WEARS_SIZE]->(sizeBefore:Size)
+WHERE w2.current = false
+RETURN sister.name AS sister, sizeNow.name AS size_now, collect(DISTINCT sizeBefore.name) AS size_before
+rows: [{'sister': 'Chloe', 'size_now': 'M', 'size_before': ['S']}]
+check: PASS
+OPEN_EXIT 0

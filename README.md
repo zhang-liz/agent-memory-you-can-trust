@@ -22,8 +22,8 @@ uv run python stage.py restart    # a new process reads the chat back
 uv run python stage.py chat2      # update and delete: old facts get an end date
 uv run python stage.py swap       # two reads: Alice's graph, then the catalog
 uv run python stage.py unknown    # a read with no rows: "I don't know"
-uv run python stage.py bob        # same question, Bob's graph, Bob's answer
-uv run python stage.py open       # ask_memory: the model writes the Cypher
+uv run python stage.py bob        # Bob's returned gifts: his graph, his answer
+uv run python stage.py open       # Chloe's size now and before: the model writes the Cypher
 uv run python stage.py evals --break
 uv run python stage.py behavior   # 5 checks on the agent's replies
 ```
@@ -45,7 +45,7 @@ uv run python stage.py behavior   # 5 checks on the agent's replies
 | `experiments/` | Off stage: the same chats on a LangChain Store, and the fair result (`RESULTS.md`) |
 
 Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py` and
-`tests/test_stage.py` call the model. `steps/budget.py` stops every run at $2 in total
+`tests/test_stage.py` call the model. `steps/budget.py` stops every run at $5 in total
 (a ledger file, `.ledger.json`, with prices set high on purpose).
 
 ## Use this in your app
@@ -80,7 +80,7 @@ customer. For notes and preferences, the Store is a fine choice.
 | `no permissions to run the 'info' command` | The reader line in `users.acl` needs `+info` |
 | `Unknown function 'datetime'` | FalkorDB 6.0.4 has no `datetime()`. The demo stores epoch ms from Python |
 | Port 6379 in use | Stop the other Redis or FalkorDB container, or change the port in `docker-compose.yml` and `.env` |
-| `hard stop: ... spent` | The $2 ledger is used up. Delete `.ledger.json` only if you mean to spend more |
+| `hard stop: ... spent` | The $5 ledger is used up. Delete `.ledger.json` only if you mean to spend more |
 
 ## Cloud machine
 

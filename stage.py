@@ -36,6 +36,7 @@ def table(rows):
 
 def turn(customer_id, thread, text):
     M.QUERY_LOG.clear()
+    M.ASK_LOG.clear()
     print(f"\nCustomer: {text}")
     reply = chat(build_agent(customer_id), thread, text)
     print(f"Agent:    {reply}\n")
@@ -43,6 +44,7 @@ def turn(customer_id, thread, text):
         print("   " + cypher.replace("\n", "\n   "))
         table(rows)
         print()
+    return reply
 
 
 def cypher(g, q):
@@ -72,9 +74,12 @@ elif beat == "swap":
 elif beat == "unknown":
     turn(ALICE, "chat-4", live.UNKNOWN)
 elif beat == "bob":
-    turn(BOB, "chat-1", live.OPEN_Q)
+    turn(BOB, "chat-1", live.GIFTS_Q)
 elif beat == "open":
-    turn(ALICE, "chat-5", live.OPEN_Q)
+    reply = turn(ALICE, "chat-5", live.OPEN_Q)
+    if "--check" in sys.argv:  # rehearsal and test runs only, never on stage
+        live.check_open(reply)
+        print("check: PASS")
 elif beat == "count":
     names = admin_db().list_graphs()  # the admin login: the read-only login cannot list graphs
     print(f"customer graphs: {sum(n.startswith('user_c') for n in names):,}")
