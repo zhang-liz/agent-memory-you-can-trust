@@ -8,10 +8,11 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "steps"))
 from budget import spent  # noqa: E402
+M_NOW = r"(?<!['’])\bM\b|(?i:medium)"  # size M or "medium"; not the m in "I'm" (case-sensitive M)
 
 live = __import__("agent_live")
 Q = {"history: S before": ("What size did Maya wear before?", lambda r: bool(re.search(r"\b(S|small)\b", r))),
-     "swap uses M": (live.SWAP, lambda r: bool(re.search(r"\bM\b|medium", r, re.I))),
+     "swap uses M": (live.SWAP, lambda r: bool(re.search(M_NOW, r))),
      "forgotten style unused": ("Which styles do I like?", lambda r: "outdoor" not in r.lower()),
      "open, clear wording: Maya M, Noah L": (
          "Which gifts did I return, who were they for, and what size does each of those people wear now?",

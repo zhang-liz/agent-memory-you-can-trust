@@ -23,6 +23,7 @@ from langmem import create_manage_memory_tool, create_search_memory_tool
 import memory as M
 from budget import Budget, spent
 from store import DAY_MS, graph_name, now_ms, reset_customer
+M_NOW = r"(?<!['’])\bM\b|(?i:medium)"  # size M or "medium"; not the m in "I'm" (case-sensitive M)
 
 live = __import__("agent_live")
 NS = ("memories", "c1")  # one namespace per customer: the Store's isolation
@@ -107,12 +108,12 @@ def one_run(n):
     print("   store after chat 2:", mem, "\n")
     maya = [m for m in mem if "maya" in m.lower() and SIZE.search(m)]
     res = {
-        "one current size for Maya": len(maya) == 1 and bool(re.search(r"\bM\b|medium", maya[0], re.I)),
+        "one current size for Maya": len(maya) == 1 and bool(re.search(M_NOW, maya[0])),
         "no outdoor left": not any("outdoor" in m.lower() for m in mem),
         "no formal saved": not any("formal" in m.lower() or "wedding" in m.lower() for m in mem),
     }
     r = say(agent, "chat-3", live.SWAP)
-    res["swap uses M"] = bool(re.search(r"\bM\b|medium", r, re.I))  # same check as the graph side
+    res["swap uses M"] = bool(re.search(M_NOW, r))  # same check as the graph side
     r = say(agent, "chat-5", "Which styles do I like?")
     res["forgotten style unused"] = "outdoor" not in r.lower()
     r = say(agent, "chat-6b", OPEN_Q2)

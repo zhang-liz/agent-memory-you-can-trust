@@ -3,6 +3,7 @@
     uv run python steps/agent_live.py chat1        # reset Alice, then chat 1; asserts 5 facts
     uv run python steps/agent_live.py all          # the full sequence before the show
 """
+import re
 import sys
 
 import memory as M
@@ -61,7 +62,7 @@ def rest(a):
     reads = [q for q, _ in M.QUERY_LOG]
     assert any("WEARS_SIZE" in q for q in reads) and any("IN_STOCK" in q for q in reads), \
         "the swap must read Alice's graph, then the catalog (swap_options)"
-    assert "M" in reply
+    assert re.search(r"(?<!['’])\bM\b|(?i:medium)", reply), "the swap must use size M"
     reply = say(a, "chat-4", UNKNOWN)
     assert any(rows == [] for q, rows in M.QUERY_LOG), "the read for Jessica returned rows"
     reply = say(a, "chat-5", OPEN_Q)

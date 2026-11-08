@@ -5,7 +5,7 @@ import pathlib
 
 from langchain_core.callbacks import BaseCallbackHandler
 
-LIMIT_USD = 2.00
+LIMIT_USD = 5.00
 IN_PER_M, OUT_PER_M = 2.00, 10.00  # assumed ceiling per million tokens, set high on purpose
 LEDGER = pathlib.Path(__file__).resolve().parent.parent / ".ledger.json"
 
@@ -15,6 +15,8 @@ def spent() -> float:
 
 
 class Budget(BaseCallbackHandler):
+    raise_error = True  # LangChain only logs callback errors unless this is set: without it the stop never stops
+
     def on_chat_model_start(self, *a, **k):
         if spent() >= LIMIT_USD:
             raise RuntimeError(f"hard stop: ${spent():.2f} spent, limit ${LIMIT_USD:.2f} ({LEDGER.name})")
