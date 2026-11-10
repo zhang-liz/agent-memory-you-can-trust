@@ -71,8 +71,10 @@ if a.check:
     alice = d.select_graph(graph_name(1))
     if "no gift" in alice_swap(d):  # Alice has no chats yet: write chats 1 and 2's facts, no model
         tt = iter(range(now_ms(), now_ms() + 10**9, 1000))
-        M.do_save_family(alice, "Chloe", "sister", next(tt)); M.do_save_size(alice, "Chloe", "S", next(tt))
-        M.do_mark_gift(alice, "denim jacket", "Chloe", next(tt)); M.do_save_size(alice, "Chloe", "M", next(tt))
+        M.save(alice, "family", "Chloe", "sister", "My sister Chloe", ts=next(tt))
+        M.save(alice, "size", "Chloe", "S", "Chloe wears a small", ts=next(tt))
+        M.save(alice, "gift", "Chloe", "denim jacket", "The denim jacket was a gift for Chloe", ts=next(tt))
+        M.save(alice, "size", "Chloe", "M", "Chloe is a medium now", ts=next(tt))
     before = alice_swap(d)
     victim = random.Random(7).choice([n for n in names if n not in {graph_name(i) for i in range(1, 5)}])
     d.select_graph(victim).delete()

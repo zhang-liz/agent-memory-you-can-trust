@@ -1,17 +1,29 @@
 """Memory tools for one customer. The app passes the customer id; the model never sees a graph name.
 
-Write tools take a short quote from the customer and go through check_write() first.
+Stage, then promote. The write tools never write a fact: at the door they check the quote, the
+value, the name and the person, then stage a (:Candidate) in the customer's graph. promote() is
+the only code that writes facts. It runs after every turn (an after_agent hook), checks every
+candidate again, and writes each one with one Cypher query, keeping the quote and the chat on the edge.
 Read tools use the read-only login. Every Cypher a read runs is kept in QUERY_LOG,
 so the stage runner can show it.
-"""
-import re
-from typing import Literal
 
+"Forget" here means no longer true: the fact gets an end date and stays as history. A real erase
+request is not built: it must delete the edge, the Candidate nodes and edge quotes that hold the
+customer's words, and the chat thread, or GRAPH.DELETE the whole customer.
+"""
+import logging
+import re
+import uuid
+from typing import Literal, get_args
+
+from langchain.agents.middleware import AgentState, after_agent
 from langchain.tools import ToolRuntime, tool
 from langchain_core.messages import HumanMessage
 from langchain_core.prompts import PromptTemplate
 from langchain_falkordb import FalkorDBGraph
 from langchain_falkordb.chains import FalkorDBQAChain
+from langgraph.config import get_config
+from typing_extensions import NotRequired
 
 from store import ADMIN, CATALOG, DAY_MS, HOST, PORT, READER, graph_name, now_ms
 
@@ -25,11 +37,88 @@ Schema:
 Rules:
 - The customer ("I", "me", "my") is (:Person {{me:true}}).
 - A fact that is true now has current = true. For anything about now, match the edge with {{current:true}}.
+- If the question is about before or a change, name each fact edge (r) and return r.current and r.until.
 - Use only the labels, relationships and properties in the schema. Return named columns.
 - No datetime() function. Return only the Cypher, nothing else.
+Examples:
+Question: What size does my brother wear?
+Cypher: MATCH (:Person {{me:true}})-[:FAMILY {{current:true, role:'brother'}}]->(p:Person)-[:WEARS_SIZE {{current:true}}]->(z:Size) RETURN p.name AS person, z.name AS size
+Question: Which styles did I like before?
+Cypher: MATCH (:Person {{me:true}})-[r:LIKES]->(s:Style) RETURN s.name AS style, r.current AS current, r.since AS since_at, r.until AS until_at
+Question: What did I buy for my partner?
+Cypher: MATCH (me:Person {{me:true}})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)-[:FOR]->(p:Person), (me)-[:FAMILY {{current:true, role:'partner'}}]->(p) RETURN p.name AS person, i.name AS item, o.at AS ordered_at
 Question: {question}""")
 QUERY_LOG: list[tuple[str, list]] = []  # (cypher, rows) for every read, for the stage runner
 ASK_LOG: list[tuple[str, list]] = []  # the same, only for Cypher the model wrote (ask_memory)
+PROMOTE_LOG: list[tuple[dict, str, str]] = []  # (candidate, status, outcome or reason), for the stage runner
+ALARM_LOG: list[str] = []  # alarms the after-turn hook caught, for the stage runner
+log = logging.getLogger("memory")
+
+
+# ---------------------------------------------------------------- ask_memory: keep the current filter
+FACT_EDGES = {"WEARS_SIZE", "LIKES", "FAMILY"}
+REL = re.compile(r"-\s*\[([^\]]*)\]\s*-")  # -[ ... ]- ; a list index like x[0] does not match
+BARE = re.compile(r"\)\s*<?--?>?\s*\(")  # (a)-->(b): an edge with no brackets
+INNER = re.compile(r"^\s*(\w+)?\s*(?::\s*([\w|:\s]+?))?\s*(\{.*\})?\s*(\*[\d.]*)?\s*$", re.S)
+CLAUSE_END = r"(?=\b(?:RETURN|WITH|MATCH|OPTIONAL|ORDER|UNWIND|LIMIT|SKIP|UNION|CALL)\b|$)"
+
+
+def _strip(cypher):
+    """Drop comments and string literals, so text inside them cannot pass the check."""
+    cypher = re.sub(r"//[^\n]*|/\*.*?\*/", " ", cypher, flags=re.S)
+    return re.sub(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"", "''", cypher)
+
+
+def _aliases(cy, var):
+    names, new = {var}, {var}
+    while new:  # WITH r AS e, then e AS f ...
+        new = {a for n in new for a in re.findall(rf"\b{n}\s+AS\s+(\w+)", cy, re.I)} - names
+        names |= new
+    return names
+
+
+def _filtered(rest, names):
+    """A WHERE clause (with no OR) that keeps only current edges for one of these names."""
+    for where in re.findall(rf"\bWHERE\b(.*?){CLAUSE_END}", rest, re.S | re.I):
+        if re.search(r"\bOR\b", where, re.I):
+            continue  # "current = true OR current = false" is no filter
+        for n in names:
+            if (re.search(rf"\b{n}\.current\s*=\s*true\b", where, re.I)
+                    or re.search(rf"\b{n}\.current\b(?!\s*(=|<>|IS\b))", where, re.I)
+                    or re.search(rf"\b{n}\.until\s+IS\s+NULL\b", where, re.I)):
+                return True
+    return False
+
+
+def _returns_both(rest, names):
+    """The last RETURN shows current and until, so the answer can tell now from before."""
+    ret = re.findall(r"\bRETURN\b(.*)$", rest, re.S | re.I)
+    body = ret[-1] if ret else ""
+    return any(re.search(rf"\b{n}\.current\b", body) and re.search(rf"\b{n}\.until\b", body) for n in names)
+
+
+def missing_current(cypher):
+    """None if the query may run, else why not. Every fact edge it reads must keep only current
+    edges, or return current and until. The same filter you could forget in a shared store."""
+    cy = _strip(cypher)
+    if BARE.search(cy):
+        return "the query reads an edge with no type; name the relationship and filter on current"
+    for m in REL.finditer(cy):
+        inner = INNER.match(m.group(1))
+        if not inner:
+            return f"cannot read the edge pattern [{m.group(1)}]"
+        var, types, props, _ = inner.groups()
+        kinds = {x.strip() for x in re.split(r"[|:]", types or "") if x.strip()} or set(FACT_EDGES)
+        facts = kinds & FACT_EDGES
+        if not facts or (props and re.search(r"\bcurrent\s*:\s*true\b", props, re.I)):
+            continue
+        rest = cy[m.start():]  # a filter comes after its pattern
+        names = _aliases(rest, var) if var else set()
+        if names and (_filtered(rest, names) or _returns_both(rest, names)):
+            continue
+        return (f"the query reads {'/'.join(sorted(facts))} without the current filter. Match the edge with "
+                "{current:true}, or name it (r) and return r.current and r.until so the answer can tell now from before")
+    return None
 
 
 # ---------------------------------------------------------------- graphs
@@ -46,17 +135,21 @@ class ReadOnlyFalkorDBGraph(FalkorDBGraph):
   Order {id, at}  (at = epoch ms)
   Item {id, sku, name, size, returned_at}  (returned_at = epoch ms, null if not returned)
 Relationships:
-  (:Person {me:true})-[:FAMILY {role, current, since, until}]->(:Person)
-  (:Person)-[:WEARS_SIZE {current, since, until}]->(:Size)
-  (:Person {me:true})-[:LIKES {current, since, until}]->(:Style)
+  (:Person {me:true})-[:FAMILY {role, current, since, until, quote}]->(:Person)
+  (:Person)-[:WEARS_SIZE {current, since, until, quote}]->(:Size)
+  (:Person {me:true})-[:LIKES {current, since, until, quote}]->(:Style)
   (:Person {me:true})-[:PLACED]->(:Order)-[:CONTAINS]->(:Item)
-  (:Item)-[:FOR]->(:Person)  (the item was a gift for that person)
-current = true means the fact is true now; ended facts have current = false and until set."""
+  (:Item)-[:FOR {quote}]->(:Person)  (the item was a gift for that person)
+current = true means the fact is true now; ended facts have current = false and until set.
+quote = the customer's own words that stated the fact (facts from chat only)."""
 
     def refresh_schema(self):
         self.schema = self.SCHEMA
 
     def query(self, query, params=None):
+        if why := missing_current(query):
+            QUERY_LOG.append((f"// refused: {why}\n{query.strip()}", []))
+            raise ValueError(why)
         res = self._graph.ro_query(query, params or {}, timeout=1000)
         cols = [h[1] for h in res.header]
         rows = [{c: _plain(v) for c, v in zip(cols, r)} for r in res.result_set]
@@ -91,9 +184,27 @@ def ro(g, cypher, params=None):
     return rows
 
 
-# ---------------------------------------------------------------- check before keep
+def profile_text(rg):
+    """Name, own size, and the known people with roles. Names and roles only: sizes and gifts need a read."""
+    name, size, people = rg.ro_query(
+        "MATCH (me:Person {me:true}) OPTIONAL MATCH (me)-[:WEARS_SIZE {current:true}]->(z:Size) "
+        "OPTIONAL MATCH (me)-[f:FAMILY {current:true}]->(p:Person) "
+        "RETURN me.name, z.name, collect(p.name + ' (' + f.role + ')')").result_set[0]
+    return (f"Customer: {name}. Their own size: {size or 'unknown'}. Known people (names and roles only; "
+            f"read sizes and gifts with a tool): {', '.join(people) or 'none'}.")
+
+
+# ---------------------------------------------------------------- the door: checks before a fact is staged
+def _text(content):
+    """Message content as text: a string, or a list of content blocks."""
+    if isinstance(content, str):
+        return content
+    return " ".join(b if isinstance(b, str) else b.get("text", "") for b in content
+                    if isinstance(b, str) or (isinstance(b, dict) and b.get("type") == "text"))
+
+
 def _norm(text):
-    return " ".join(re.sub(r"[^\w\s]", " ", text.lower()).split())
+    return " ".join(re.sub(r"[^\w\s]", " ", _text(text).lower()).split())
 
 
 NAME = re.compile(r"^[A-Z][a-zA-Z'-]*( [A-Z][a-zA-Z'-]*){0,2}$")  # 1-3 words, letters
@@ -105,74 +216,259 @@ WORDS = {  # a value must be stated in the quote, in one of these words
     "sporty": ["sporty", "sport", "sports"], "sister": ["sister"], "brother": ["brother"], "cousin": ["cousin"],
     "partner": ["partner", "wife", "husband", "girlfriend", "boyfriend"], "friend": ["friend"],
     "parent": ["parent", "mom", "mother", "dad", "father"], "child": ["child", "son", "daughter", "kid"]}
+ALLOWED = {"size": set(get_args(Size)), "family": set(get_args(Role)), "like": set(get_args(Style)),
+           "forget": set(get_args(Style)), "gift": None}  # a gift's value is the item name in the customer's words
 
 
-def check_write(g, last_message, quote, person=None, new_name=None, value=None):
-    """Return None if the write may be saved, else the reason it is refused."""
+def check_write(last_message, quote, new_name=None, value=None):
+    """The checks that need no memory. None if it may be staged, else the reason."""
     if not quote or _norm(quote) not in _norm(last_message):
         return f"the quote {quote!r} is not in the customer's last message"
     if value is not None and not any(f" {w} " in f" {_norm(quote)} " for w in WORDS[value]):
         return f"the quote {quote!r} does not say {value!r}"
     if new_name is not None and not NAME.match(new_name):
         return f"{new_name!r} does not look like a person's name; ask for the name"
-    if person is not None and person != "me" and not g.query(
-            "MATCH (:Person {me:true})-[:FAMILY {current:true}]->(p:Person {name:$n}) RETURN p",
-            {"n": person}).result_set:
-        return f"{person!r} is not a known person; save them with save_family first"
     return None
 
 
 def last_human(runtime: ToolRuntime) -> str:
     msgs = runtime.state["messages"]
-    return next((m.content for m in reversed(msgs) if isinstance(m, HumanMessage)), "")
+    return next((_text(m.content) for m in reversed(msgs) if isinstance(m, HumanMessage)), "")
 
 
-# ---------------------------------------------------------------- writes (testable without a model)
-def _person(person):
-    return "MATCH (p:Person {me:true})" if person == "me" else "MATCH (p:Person {name:$person}) WHERE p.me IS NULL"
+def known(g, person, also=()):
+    """A person with a current FAMILY edge from the customer (or one in `also`)."""
+    return person in also or bool(g.ro_query(
+        "MATCH (:Person {me:true})-[:FAMILY {current:true}]->(p:Person) WHERE p.name = $n RETURN p",
+        {"n": person}).result_set)
 
 
-def do_save_size(g, person, size, ts):
-    ended = g.query(_person(person) + """
-        MATCH (p)-[r:WEARS_SIZE {current:true}]->(z:Size) WHERE z.name <> $size
-        SET r.current = false, r.until = $ts RETURN z.name""",
-        {"person": person, "size": size, "ts": ts}).result_set
-    added = g.query(_person(person) + """
-        MERGE (z:Size {name:$size})
-        MERGE (p)-[r:WEARS_SIZE {current:true}]->(z)
-        ON CREATE SET r.since = $ts, r.src = 'chat'
-        RETURN r.since = $ts""", {"person": person, "size": size, "ts": ts}).result_set[0][0]
-    if ended:
-        return f"updated: {person} wears {size} (ended {ended[0][0]})"
-    return f"added: {person} wears {size}" if added else f"no change: {person} already wears {size}"
+def staged_family(g, person, thread):
+    """Staged as family in this chat: "my sister Chloe wears a small" stages both in one message."""
+    return bool(g.ro_query("MATCH (c:Candidate {status:'staged', kind:'family'}) WHERE c.person = $n AND c.thread = $t "
+                           "RETURN c LIMIT 1", {"n": person, "t": thread}).result_set)
 
 
-def do_save_family(g, name, role, ts):
-    ended = g.query("""MATCH (:Person {me:true})-[r:FAMILY {current:true}]->(:Person {name:$n})
-        WHERE r.role <> $role SET r.current = false, r.until = $ts RETURN r.role""",
-        {"n": name, "role": role, "ts": ts}).result_set
-    added = g.query("""MATCH (me:Person {me:true})
-        MERGE (p:Person {name:$n})
-        MERGE (me)-[r:FAMILY {current:true, role:$role}]->(p)
-        ON CREATE SET r.since = $ts, r.src = 'chat'
-        RETURN r.since = $ts""", {"n": name, "role": role, "ts": ts}).result_set[0][0]
-    if ended:
-        return f"updated: {name} is your {role} (ended {ended[0][0]})"
-    return f"added: {name} is your {role}" if added else f"no change: {name} is already your {role}"
+def stage(g, kind, person, value, quote, thread, ts=None):
+    """Write one candidate, not a fact. Returns its id."""
+    cid = uuid.uuid4().hex[:12]
+    g.query("""CREATE (:Candidate {id:$id, kind:$kind, person:$person, value:$value, quote:$quote,
+               thread:$thread, status:'staged', staged_at:$ts})""",
+            {"id": cid, "kind": kind, "person": person, "value": value, "quote": quote, "thread": thread,
+             "ts": ts or now_ms()})
+    return cid
 
 
-def do_like_style(g, style, ts):
-    added = g.query("""MATCH (me:Person {me:true}) MERGE (s:Style {name:$s})
+def door(g, last_message, kind, person, value, quote, thread, new_name=None):
+    """At the door: a refusal goes back to the agent in the same turn, so it can fix the call."""
+    reason = check_write(last_message, quote, new_name, None if kind == "gift" else value)
+    if not reason and kind == "gift" and person == "me":
+        reason = "a gift is for another person"
+    if (not reason and kind in ("size", "gift") and person != "me"
+            and not (known(g, person) or staged_family(g, person, thread))):
+        reason = f"{person!r} is not a known person; save them with save_family first"
+    if not reason and kind == "gift" and not find_items(g, value):  # a read of synced orders, not memory
+        reason = f"no {value!r} in your orders; call my_orders to see them"
+    if reason:
+        return f"not saved: {reason}"
+    stage(g, kind, person, value, quote, thread)
+    return f"staged: {kind} {person} {value}. It is kept when the turn ends, if it checks out."
+
+
+# ---------------------------------------------------------------- promote: the one writer of facts
+# Each write is ONE query: if it fails, nothing changes and the candidate is still staged.
+# WRITE["size"] is the plain update (end the old size, MERGE the new one) plus three promote lines:
+# the Candidate MATCH, the quote/thread/cand on the new edge, and the candidate's status.
+# Values go in as $parameters: FalkorDB 6.0.4 matched nothing for {name: c.person} in a MATCH.
+PERSON = "MATCH (p:Person) WHERE ($person = 'me' AND p.me = true) OR (p.name = $person AND p.me IS NULL)"
+WRITE = {
+    "size": """MATCH (c:Candidate {id:$cid, status:'staged'})
+        """ + PERSON + """
+        OPTIONAL MATCH (p)-[old:WEARS_SIZE {current:true}]->(z:Size) WHERE z.name <> $value
+        SET old.current = false, old.until = $ts
+        WITH c, p, collect(z.name) AS ended
+        MERGE (n:Size {name:$value})
+        MERGE (p)-[r:WEARS_SIZE {current:true}]->(n)
+        ON CREATE SET r.since = $ts, r.src = 'chat', r.quote = $quote, r.thread = $thread, r.cand = $cid
+        SET c.status = CASE WHEN r.cand = $cid THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
+        RETURN c.status, ended""",
+    "family": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
+        OPTIONAL MATCH (me)-[old:FAMILY {current:true}]->(:Person {name:$person}) WHERE old.role <> $value
+        SET old.current = false, old.until = $ts
+        WITH c, me, collect(old.role) AS ended
+        MERGE (p:Person {name:$person})
+        MERGE (me)-[r:FAMILY {current:true, role:$value}]->(p)
+        ON CREATE SET r.since = $ts, r.src = 'chat', r.quote = $quote, r.thread = $thread, r.cand = $cid
+        SET c.status = CASE WHEN r.cand = $cid THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
+        RETURN c.status, ended""",
+    "like": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
+        MERGE (s:Style {name:$value})
         MERGE (me)-[r:LIKES {current:true}]->(s)
-        ON CREATE SET r.since = $ts, r.src = 'chat'
-        RETURN r.since = $ts""", {"s": style, "ts": ts}).result_set[0][0]
-    return f"added: likes {style}" if added else f"no change: already likes {style}"
+        ON CREATE SET r.since = $ts, r.src = 'chat', r.quote = $quote, r.thread = $thread, r.cand = $cid
+        SET c.status = CASE WHEN r.cand = $cid THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
+        RETURN c.status, []""",
+    "forget": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
+        OPTIONAL MATCH (me)-[r:LIKES {current:true}]->(:Style {name:$value})
+        SET r.current = false, r.until = $ts, r.end_quote = $quote
+        WITH c, count(r) AS n
+        SET c.status = CASE WHEN n > 0 THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
+        RETURN c.status, []""",
+    "gift": """MATCH (c:Candidate {id:$cid, status:'staged'})
+        MATCH (i:Item {id:$item}), (p:Person {name:$person}) WHERE p.me IS NULL AND NOT (i)-[:FOR]->()
+        CREATE (i)-[:FOR {src:'chat', since:$ts, quote:$quote, thread:$thread, cand:$cid}]->(p)
+        SET c.status = 'promoted', c.done_at = $ts
+        RETURN c.status, []""",
+}
+STATUSES = ("promoted", "noop", "superseded", "rejected", "failed", "taken")
 
 
-def do_forget_style(g, style, ts):
-    ended = g.query("""MATCH (:Person {me:true})-[r:LIKES {current:true}]->(:Style {name:$s})
-        SET r.current = false, r.until = $ts RETURN count(r)""", {"s": style, "ts": ts}).result_set[0][0]
-    return f"deleted: no longer likes {style} (ended, kept as history)" if ended else f"no change: did not like {style}"
+class PromoteAlarm(RuntimeError):
+    """Promote left work undone. Loud on purpose: a memory step that fails quietly is the bug."""
+
+    def __init__(self, msg, results):
+        super().__init__(msg)
+        self.results = results
+
+
+def slot(c):
+    """The one fact a later message can change."""
+    if c["kind"] in ("like", "forget"):
+        return ("style", c["value"])
+    return (c["kind"], _norm(c["value"]) if c["kind"] == "gift" else c["person"])
+
+
+def recheck(g, c, texts, new_people=()):
+    """None if the candidate may be written, else (status, reason). Trusts no stager: checks it all again."""
+    allowed = ALLOWED.get(c["kind"], ())
+    if c["kind"] not in ALLOWED or (allowed is not None and c["value"] not in allowed):
+        return "rejected", f"{c['value']!r} is not an allowed {c['kind']}"
+    if not any(_norm(c["quote"]) in _norm(t) for t in texts):
+        return "rejected", f"the quote {c['quote']!r} is not in the customer's messages in {c['thread']}"
+    said = check_write(c["quote"], c["quote"], c["person"] if c["kind"] == "family" else None,
+                       None if c["kind"] == "gift" else c["value"])
+    if said:
+        return "rejected", said
+    if c["kind"] == "gift" and c["person"] == "me":
+        return "rejected", "a gift is for another person"
+    if c["kind"] in ("size", "gift") and c["person"] != "me" and not known(g, c["person"], new_people):
+        return "rejected", f"{c['person']!r} is not a known person; save them with save_family first"
+    if c["kind"] == "gift":
+        found = find_items(g, c["value"])
+        if not found:
+            return "rejected", f"no {c['value']!r} in the orders"
+        c["item"], name, now_for = found[0]
+        if now_for == c["person"]:
+            return "noop", f"the {name} is already a gift for {now_for}"
+        if now_for:
+            return "rejected", f"the {name} is already a gift for {now_for}"
+    return None
+
+
+def mark(g, cid, status, why, ts):
+    """A final status that writes no fact: rejected, superseded, a gift with no change, failed."""
+    g.query("MATCH (c:Candidate {id:$id, status:'staged'}) SET c.status = $s, c.reason = $r, c.done_at = $ts",
+            {"id": cid, "s": status, "r": why, "ts": ts})
+
+
+def write(g, c, ts):
+    """One query. Returns (status, outcome or reason), from what the database did."""
+    params = {k: c[k] for k in ("person", "value", "quote", "thread")} | {"cid": c["id"], "ts": ts,
+                                                                            "item": c.get("item")}
+    try:
+        rows = g.query(WRITE[c["kind"]], params).result_set
+    except Exception as e:  # noqa: BLE001 - the query rolled back whole; record it, never leave it staged
+        why = f"query error: {type(e).__name__}"
+        mark(g, c["id"], "failed", why, ts)
+        return "failed", why
+    if not rows:
+        now = g.ro_query("MATCH (c:Candidate) WHERE c.id = $id RETURN c.status", {"id": c["id"]}).result_set
+        if now and now[0][0] in ("promoted", "noop"):
+            return "taken", "another promote run wrote it"
+        mark(g, c["id"], "failed", "the database wrote nothing", ts)
+        return "failed", "the database wrote nothing"
+    status, ended = rows[0]
+    if status == "noop":
+        return "noop", "no change"
+    return "promoted", ("delete" if c["kind"] == "forget" else f"update (ended {', '.join(ended)})" if ended else "add")
+
+
+def promote(g, texts, now=now_ms, only=None):
+    """The single writer of facts. No model in it.
+    texts(thread) -> the customer's messages in that chat, to check each quote against.
+    Every candidate is checked first; the latest valid one per fact wins; people are written first.
+    Raises PromoteAlarm if a write failed or anything is left staged.
+    Two runs for one customer can't double-write: the write matches only status 'staged' ("taken").
+    In production run one promote per customer at a time (a queue keyed by customer)."""
+    q = ("MATCH (c:Candidate {status:'staged'}) " + ("WHERE c.id IN $only " if only else "")
+         + "RETURN c ORDER BY c.staged_at")
+    cands = [dict(r[0].properties) for r in g.ro_query(q, {"only": list(only or [])}).result_set]
+    verdict = {c["id"]: recheck(g, c, texts(c["thread"])) for c in cands if c["kind"] == "family"}
+    new_people = {c["person"] for c in cands if c["kind"] == "family" and verdict[c["id"]] is None}
+    verdict |= {c["id"]: recheck(g, c, texts(c["thread"]), new_people) for c in cands if c["kind"] != "family"}
+    latest = {slot(c): c["id"] for c in cands if verdict[c["id"]] is None}  # in staged order: the last valid wins
+    for c in cands:
+        if verdict[c["id"]] is None and latest[slot(c)] != c["id"]:
+            verdict[c["id"]] = ("superseded", "a later message changed it")
+    n = dict.fromkeys(STATUSES, 0)
+    results = []
+    for c in sorted(cands, key=lambda c: (c["kind"] != "family", c["staged_at"])):  # people first
+        ts = now()
+        if verdict[c["id"]]:
+            status, why = verdict[c["id"]]
+            mark(g, c["id"], status, why, ts)
+        else:
+            status, why = write(g, c, ts)
+        n[status] += 1
+        results.append((c, status, why))
+    PROMOTE_LOG.extend(results)
+    left = g.ro_query("MATCH (c:Candidate {status:'staged'}) WHERE c.id IN $ids RETURN count(c)",
+                      {"ids": [c["id"] for c in cands]}).result_set[0][0]
+    counts = {"staged": len(cands), **n}
+    if sum(n.values()) != len(cands) or n["failed"] or left:
+        raise PromoteAlarm(f"promote: {', '.join(f'{k} {v}' for k, v in counts.items() if v)}; "
+                           f"{left} still staged", results)
+    return counts, results
+
+
+def save(g, kind, person, value, quote, thread="script", ts=None):
+    """Stage one fact and promote it now (tests, evals, loaders): the same write path as the agent.
+    Promotes only its own candidate. Returns (candidate, status, outcome or reason)."""
+    cid = stage(g, kind, person, value, quote, thread, ts)
+    _, results = promote(g, lambda t: [quote], now=(lambda: ts) if ts else now_ms, only={cid})
+    return next(r for r in results if r[0]["id"] == cid)
+
+
+def thread_texts(saver):
+    """texts(thread) from the checkpointer: what a queue or cron job uses once the turn is over.
+    (Inside the turn the saver is a step behind, so the hook uses the turn's own messages.)"""
+    def texts(thread):
+        tup = saver.get_tuple({"configurable": {"thread_id": thread}})
+        msgs = tup.checkpoint["channel_values"].get("messages", []) if tup else []
+        return [_text(m.content) for m in msgs if isinstance(m, HumanMessage)]
+    return texts
+
+
+class MemoryState(AgentState):
+    memory_note: NotRequired[str]
+
+
+def promote_after_turn(customer_id, saver):
+    """The after_agent hook: promote after every turn. In production a queue or cron runs the same promote()."""
+    g, stored = write_graph(customer_id), thread_texts(saver)
+
+    @after_agent(state_schema=MemoryState)
+    def promote_step(state, runtime):
+        here = get_config()["configurable"]["thread_id"]
+        mine = [_text(m.content) for m in state["messages"] if isinstance(m, HumanMessage)]
+        try:
+            _, results = promote(g, lambda t: mine if t == here else stored(t))
+        except PromoteAlarm as e:  # loud, but the customer still gets the reply
+            log.error("%s", e)
+            ALARM_LOG.append(str(e))
+            results = e.results
+        refused = [f"{c['kind']} {c['person']} {c['value']}: {why}" for c, s, why in results if s == "rejected"]
+        return {"memory_note": ("Not kept from your last turn: " + "; ".join(refused)) if refused else ""}
+    return promote_step
 
 
 def find_items(g, item):
@@ -182,23 +478,6 @@ def find_items(g, item):
         OPTIONAL MATCH (i)-[:FOR]->(p:Person)
         RETURN i.id, i.name, p.name ORDER BY o.at DESC""").result_set
     return [r for r in rows if all(w in _norm(r[1]) for w in words)]
-
-
-def do_mark_gift(g, item, person, ts):
-    """item: the item's name as the customer says it ("the denim jacket"). The newest match wins."""
-    rows = find_items(g, item)
-    if not rows:
-        return f"not saved: no {item!r} in your orders; call my_orders to see them"
-    iid, name, now_for = rows[0]
-    if now_for == person:
-        return f"no change: the {name} is already a gift for {person}"
-    if now_for is not None:
-        return f"not saved: the {name} is already a gift for {now_for}"
-    made = g.query("""MATCH (i:Item {id:$i}), (p:Person {name:$p}) WHERE p.me IS NULL
-        CREATE (i)-[:FOR {src:'chat', since:$ts}]->(p)""", {"i": iid, "p": person, "ts": ts}).relationships_created
-    if not made:  # report what the database did, never assume the write landed
-        return f"not saved: {person!r} is not a known person; save them with save_family first"
-    return f"added: the {name} (item {iid}) was a gift for {person}"
 
 
 # ---------------------------------------------------------------- reads
@@ -235,12 +514,12 @@ def do_swap_options(g, cat, item, today):
 
 
 def do_ask_memory(qa, question):
-    """One retry: if the model's query fails, it sees the error and writes a corrected one."""
+    """One retry: if the model's query fails, or skips the current filter, it sees why and writes a corrected one."""
     try:
         out = qa.invoke({"query": question})
     except Exception as e:  # noqa: BLE001 - a bad model-written query must not stop the chat
         try:
-            out = qa.invoke({"query": f"{question}\n(The last query failed with: {str(e)[:200]}. "
+            out = qa.invoke({"query": f"{question}\n(The last query failed with: {str(e)[:300]}. "
                                       "Write a corrected query.)"})
         except Exception as e2:  # noqa: BLE001
             return f"query failed: {type(e2).__name__}: {str(e2)[:200]}"
@@ -250,7 +529,8 @@ def do_ask_memory(qa, question):
 
 # ---------------------------------------------------------------- the tools
 def make_tools(customer_id: int, qa_llm):
-    """Tools for one customer. customer_id comes from the login, never from the model."""
+    """Tools for one customer. customer_id comes from the login, never from the model.
+    The write tools stage a candidate; promote_after_turn() writes the facts."""
     g = write_graph(customer_id)
     rg = read_graph(graph_name(customer_id))
     cat = read_graph(CATALOG)
@@ -258,38 +538,38 @@ def make_tools(customer_id: int, qa_llm):
         qa_llm, graph=ReadOnlyFalkorDBGraph(graph_name(customer_id), host=HOST, port=PORT, **READER),
         cypher_prompt=CYPHER_PROMPT, allow_dangerous_requests=True, return_intermediate_steps=True)
 
-    def guarded(runtime, quote, write, person=None, new_name=None, value=None):
-        reason = check_write(g, last_human(runtime), quote, person, new_name, value)
-        return f"not saved: {reason}" if reason else write()
+    def at_door(runtime, kind, person, value, quote, new_name=None):
+        thread = runtime.config["configurable"]["thread_id"]
+        return door(g, last_human(runtime), kind, person, value, quote, thread, new_name)
 
     @tool
     def save_size(person: str, size: Size, quote: str, runtime: ToolRuntime) -> str:
         """Save the clothing size a person wears now. person is "me" for the customer, or a
         person's first name. Call it directly: people from earlier chats are already saved, and
         it says if the person is unknown. quote: the customer's exact words that state it."""
-        return guarded(runtime, quote, lambda: do_save_size(g, person, size, now_ms()), person=person, value=size)
+        return at_door(runtime, "size", person, size, quote)
 
     @tool
     def save_family(name: str, role: Role, quote: str, runtime: ToolRuntime) -> str:
         """Save a person in the customer's life: their first name and role. quote: the exact words."""
-        return guarded(runtime, quote, lambda: do_save_family(g, name, role, now_ms()), new_name=name, value=role)
+        return at_door(runtime, "family", name, role, quote, new_name=name)
 
     @tool
     def like_style(style: Style, quote: str, runtime: ToolRuntime) -> str:
         """Save a style the customer likes in general. Standing preferences only: not a
         one-off need for a single event. quote: the exact words."""
-        return guarded(runtime, quote, lambda: do_like_style(g, style, now_ms()), value=style)
+        return at_door(runtime, "like", "me", style, quote)
 
     @tool
     def forget_style(style: Style, quote: str, runtime: ToolRuntime) -> str:
         """The customer no longer likes a style. The fact is ended and kept as history. quote: the exact words."""
-        return guarded(runtime, quote, lambda: do_forget_style(g, style, now_ms()), value=style)
+        return at_door(runtime, "forget", "me", style, quote)
 
     @tool
     def mark_gift(item: str, person: str, quote: str, runtime: ToolRuntime) -> str:
         """The customer says an item they ordered was a gift for someone: save it. item: the
         item's name in their words, e.g. "denim jacket". person: a known person. quote: the exact words."""
-        return guarded(runtime, quote, lambda: do_mark_gift(g, item, person, now_ms()), person=person)
+        return at_door(runtime, "gift", person, item, quote)
 
     @tool
     def my_orders() -> str:
