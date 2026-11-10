@@ -55,7 +55,7 @@ Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py
 
 ## Use this in your app
 
-Six things carry over to any agent, whatever it sells:
+Five things carry over to any agent, whatever it sells:
 
 | Take this | Where it is here |
 |---|---|
