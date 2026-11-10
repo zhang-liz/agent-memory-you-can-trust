@@ -103,16 +103,16 @@ elif beat == "promote":  # no model: the real bad call from a test run (PROTOTYP
     M.PROMOTE_LOG.clear()
     M.ALARM_LOG.clear()
     print('Replay: save_family(name="Chloe", role="friend", quote="Chloe is a medium now")')
-    M.stage(alice, "family", "Chloe", "friend", "Chloe is a medium now", "chat-2")
+    cid = M.stage(alice, "family", "Chloe", "friend", "Chloe is a medium now", "chat-2")
     saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(ALICE), **ADMIN)
     try:  # the path a queue or cron job takes: read the stored chat, then promote
-        M.promote(alice, M.thread_texts(saver))
+        M.promote(alice, M.thread_texts(saver), only={cid})  # this replay only: rehearsals don't stack
     except M.PromoteAlarm as e:
         M.ALARM_LOG.append(str(e))
     memory()
     print()
-    cypher(alice, "MATCH (c:Candidate) RETURN c.kind AS kind, c.person AS person, c.value AS value, "
-                  "c.status AS status, c.reason AS reason ORDER BY c.staged_at")
+    cypher(alice, f"MATCH (c:Candidate {{id:'{cid}'}}) RETURN c.kind AS kind, c.person AS person, "
+                  "c.value AS value, c.status AS status, c.reason AS reason")
 elif beat == "evals":
     for k, v in ev.run_checks(alice, names=ev.STAGE).items():
         print(f"{v}  {k}")
