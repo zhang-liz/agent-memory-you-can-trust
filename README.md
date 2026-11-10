@@ -30,8 +30,8 @@ uv run python stage.py behavior   # 5 checks on the agent's replies
 ```
 
 Each beat prints what the promote step kept or refused after the turn. Here promote runs after
-every turn (`after_agent`). In production, run it from a queue or cron job, one promote per customer
-at a time.
+every turn (`after_agent`), for that chat's candidates only. A queue or cron job runs it for the whole
+customer, one promote per customer at a time, and picks up what other chats left staged.
 
 ## What is where
 
