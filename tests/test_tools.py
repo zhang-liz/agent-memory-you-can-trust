@@ -2,6 +2,7 @@
 
     uv run python tests/test_tools.py
 """
+import ast
 import pathlib
 import re
 import sys
@@ -89,12 +90,12 @@ try:
     assert (status, why.split(":")[0]) == ("failed", "query error"), (status, why)
     assert q("MATCH ()-[r {current:true}]->() RETURN count(r)") == before, "a failed query left a change"
     assert q("MATCH (:Person {me:true})-[:WEARS_SIZE {current:true}]->(z) RETURN z.name") == [["M"]], "no L"
-    assert cand(cid)["status"] == "failed" and cand(cid)["reason"].startswith("query error")
+    assert (cand(cid)["status"], cand(cid)["reason"]) == ("failed", "query error: ResponseError")
 
     # T3 forget = an end date, never a wipe
     assert saved("like", "me", "outdoor", "I like outdoor stuff") == ("promoted", "add")
     assert saved("like", "me", "outdoor", "I like outdoor stuff") == ("noop", "no change")
-    assert saved("forget", "me", "outdoor", "forget that I like outdoor stuff") == ("promoted", "delete")
+    assert saved("forget", "me", "outdoor", "forget that I like outdoor stuff") == ("promoted", "ended (kept as history)")
     assert q("MATCH (:Person {me:true})-[r:LIKES]->() RETURN r.current, r.until IS NOT NULL") == [[False, True]]
     assert saved("forget", "me", "formal", "forget formal") == ("noop", "no change")
     # T4 a role change ends the old role
@@ -169,19 +170,24 @@ try:
     # T12 the door: refusals come back in the same turn; a pass stages a candidate and writes no fact
     last = "My sister Chloe wears a small."
     before_c, before_f = cands(), chat_facts()
-    assert M.door(g, last, "size", "Chloe", "S", "Chloe wears a small", "t-door").startswith("staged")
+    assert M.door(g, last, "size", "Chloe", "S", "Chloe wears a small", "t-door") == \
+        "staged: size Chloe S. It is kept when the turn ends, if it checks out."
     assert cands() == before_c + 1 and chat_facts() == before_f, "the door stages; only promote writes"
     assert M.door(g, "Zed wears a medium", "size", "Zed", "M", "Zed wears a medium", "t-door") == \
         "not saved: 'Zed' is not a known person; save them with save_family first"
-    assert M.door(g, last, "size", "Chloe", "M", "Chloe wears a medium", "t-door").startswith("not saved")
+    assert M.door(g, last, "size", "Chloe", "M", "Chloe wears a medium", "t-door") == \
+        "not saved: the quote 'Chloe wears a medium' is not in the customer's last message"
     assert M.door(g, "the flannel shirt was for me", "gift", "me", "flannel shirt", "the flannel shirt was for me",
                   "t-door") == "not saved: a gift is for another person"
     assert cands() == before_c + 1, "a refusal stages nothing"
     # a sister named in the same chat passes the door; in another chat she does not
     yara = "My sister Yara wears a medium."
-    assert M.door(g, yara, "family", "Yara", "sister", "My sister Yara", "t-door2", new_name="Yara").startswith("staged")
-    assert M.door(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door2").startswith("staged")
-    assert M.door(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door3").startswith("not saved")
+    assert M.door(g, yara, "family", "Yara", "sister", "My sister Yara", "t-door2", new_name="Yara") == \
+        "staged: family Yara sister. It is kept when the turn ends, if it checks out."
+    assert M.door(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door2") == \
+        "staged: size Yara M. It is kept when the turn ends, if it checks out."
+    assert M.door(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door3") == \
+        "not saved: 'Yara' is not a known person; save them with save_family first"
     texts = {"t-door": [last], "t-door2": [yara]}
     counts, _ = M.promote(g, lambda th: texts.get(th, []), now=lambda: next(t))
     assert counts["promoted"] == 2 and counts["noop"] == 1 and counts["staged"] == 3, counts  # Chloe S is no change
@@ -229,11 +235,27 @@ try:
                    ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WHERE r.until IS NULL RETURN z.name", True),
                    ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WHERE r.current = true OR r.current = false "
                     "RETURN z.name", False),
-                   ("MATCH (:Person {me:true})-[:PLACED]->(o)-[:CONTAINS]->(i:Item) RETURN i.name", True)]:
+                   ("MATCH (:Person {me:true})-[:PLACED]->(o)-[:CONTAINS]->(i:Item) RETURN i.name", True),
+                   # IN and NOT are no current filter
+                   ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WHERE r.current IN [true, false] RETURN z.name", False),
+                   ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WHERE NOT r.current RETURN z.name", False),
+                   # the whole edge carries current and until; an alias of current is a filter
+                   ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) RETURN z.name AS size, r", True),
+                   ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) RETURN z.name AS size, count(r) AS n", False),
+                   ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WITH r.current AS cur, z WHERE cur RETURN z.name", True),
+                   ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WITH r.current AS cur, z WHERE NOT cur RETURN z.name",
+                    False)]:
         assert (M.missing_current(cy) is None) == ok, cy
     examples = [ln[len("Cypher: "):].replace("{{", "{").replace("}}", "}")
                 for ln in M.CYPHER_PROMPT.template.splitlines() if ln.startswith("Cypher: ")]
-    assert len(examples) == 3 and all(M.missing_current(e) is None for e in examples), examples
+    assert examples == [
+        "MATCH (:Person {me:true})-[:FAMILY {current:true, role:'brother'}]->(p:Person)-[:WEARS_SIZE {current:true}]->"
+        "(z:Size) RETURN p.name AS person, z.name AS size",
+        "MATCH (:Person {me:true})-[r:LIKES]->(s:Style) RETURN s.name AS style, r.current AS current, "
+        "r.since AS since_at, r.until AS until_at",
+        "MATCH (me:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)-[:FOR]->(p:Person), "
+        "(me)-[:FAMILY {current:true, role:'partner'}]->(p) RETURN p.name AS person, i.name AS item, o.at AS ordered_at"]
+    assert all(M.missing_current(e) is None for e in examples), examples
     assert "Question: q" in M.CYPHER_PROMPT.format(schema="s", question="q")
 
     # ask_memory with a fake model: bad Cypher returns a string; an unknown person returns rows: []
@@ -244,19 +266,23 @@ try:
         return FalkorDBQAChain.from_llm(FakeListChatModel(responses=list(responses)), graph=ro_graph,
                                         allow_dangerous_requests=True, return_intermediate_steps=True)
     out = M.do_ask_memory(qa("MATCH (n RETURN n"), "bad")
-    assert out.startswith("query failed"), out
+    assert out == ("query failed: ResponseError: Invalid input 'RETURN': expected ')', errCtx: CYPHER "
+                   "MATCH (n RETURN n, pos 15"), out
     out = M.do_ask_memory(qa("CREATE (:Person {name:'X'})"), "write")
-    assert out.startswith("query failed"), "the read-only login refuses a write"
+    assert out == "query failed: ResponseError: graph.RO_QUERY is to be executed only on read-only queries", out
     out = M.do_ask_memory(qa("MATCH (:Person {me:true})-[:FAMILY {current:true}]->(p:Person {name:'Jessica'})-[:WEARS_SIZE {current:true}]->(z) RETURN z.name AS size",
                              "I don't know."), "What size does Jessica wear?")
     assert out.endswith("rows: []"), out
     # T14 integration: the guard refuses the first query, the retry with the reason runs
     M.QUERY_LOG.clear()
     out = M.do_ask_memory(qa(now_q, good_q, "S"), "What size does my sister wear?")
-    assert out.startswith("answer: S") and "'size': 'S'" in out, out
-    assert sum(cy.startswith("// refused") for cy, _ in M.QUERY_LOG) == 1, M.QUERY_LOG
+    answer, rows = out.split("\n")
+    assert answer == "answer: S" and sorted(ast.literal_eval(rows[len("rows: "):]), key=str) == \
+        [{"size": "M"}, {"size": "M"}, {"size": "S"}], out  # Chloe S; Zoe and Yara M (sisters from T7, T12)
+    assert [cy for cy, _ in M.QUERY_LOG if "// refused" in cy] == \
+        [f"// refused: {M.missing_current(now_q)}\n{now_q}"], M.QUERY_LOG
     out = M.do_ask_memory(qa(now_q, now_q), "What size does my sister wear?")
-    assert out.startswith("query failed: ValueError"), out
+    assert out == "query failed: ValueError: " + M.missing_current(now_q), out
 
     # T15 the known-people index follows the graph: ended roles go, sizes never show
     text = M.profile_text(rg)
@@ -287,10 +313,69 @@ try:
         {"messages": [("user", "I like sporty stuff.")]}, {"configurable": {"thread_id": "hook-2"}})
     assert len(M.ALARM_LOG) == 1 and q("MATCH (:Person {me:true})-[r:LIKES {current:true}]->(:Style {name:'sporty'}) "
                                        "RETURN r.thread") == [["hook-2"]]
+    # T18 the hook promotes this chat only: a leftover from another chat waits for the queue, and the
+    # memory note speaks only of this chat
+    old = M.stage(g, "family", "Chloe", "friend", "Chloe is a medium now", "old-chat", next(t))
+    M.stage(g, "like", "me", "casual", "I like casual stuff", "new-chat", next(t))  # not said in new-chat: rejected
+    out = agent("sporty", "I like sporty stuff").invoke(
+        {"messages": [("user", "I like sporty stuff.")]}, {"configurable": {"thread_id": "new-chat"}})
+    assert cand(old)["status"] == "staged", "the hook left the other chat's candidate for the queue"
+    assert out["memory_note"] == ("Not kept from your last turn: like me casual: the quote 'I like casual stuff' "
+                                  "is not in the customer's messages in new-chat"), out["memory_note"]
+    counts, _ = M.promote(g, lambda th: [CHAT2], now=lambda: next(t))  # the queue: all chats
+    assert counts == {"staged": 1, "promoted": 0, "noop": 0, "superseded": 0, "rejected": 1, "failed": 0,
+                      "taken": 0}, counts
+    # T19 any error in promote: logged as an alarm, candidates stay staged, the reply still returns
+    M.ALARM_LOG.clear()
+    real = M.recheck
+    M.recheck = lambda *a, **k: (_ for _ in ()).throw(ConnectionError("database down"))
+    try:
+        out = agent("casual", "I like casual clothes").invoke(
+            {"messages": [("user", "I like casual clothes.")]}, {"configurable": {"thread_id": "err-1"}})
+    finally:
+        M.recheck = real
+    assert out["messages"][-1].content == "Noted.", out["messages"][-1]
+    assert M.ALARM_LOG == ["promote failed: ConnectionError: database down; candidates stay staged for the retry"]
+    assert q("MATCH (c:Candidate {thread:'err-1'}) RETURN c.status") == [["staged"]]
+    _, res = M.promote(g, lambda th: ["I like casual clothes."], now=lambda: next(t), thread="err-1")  # the retry
+    assert [(s, why) for _, s, why in res] == [("noop", "no change")], res  # casual is liked already (T11)
+    # T20 a gift's fact is the item: "the jacket" then "the denim jacket" is one item, so the later one wins
+    q("MATCH (:Item {id:'i1'})-[f:FOR]->() DELETE f")
+    msg = "The jacket was for Chloe. Sorry, the denim jacket was for Noah."
+    assert run([("gift", "Chloe", "jacket", "The jacket was for Chloe"),
+                ("gift", "Noah", "denim jacket", "the denim jacket was for Noah")], [msg]) == \
+        [("superseded", "a later message changed it"), ("promoted", "add")]
+    assert q("MATCH (:Item {id:'i1'})-[:FOR]->(p) RETURN p.name") == [["Noah"]]
+    # T21 a quote matches whole words only
+    for said, quote in [("My grandmother Ruth loves scarves", "mother Ruth"), ("My stepdad Tom is an L", "dad Tom"),
+                        ("My godson Leo wears XS", "son Leo")]:
+        assert M.check_write(said, quote) == f"the quote {quote!r} is not in the customer's last message", quote
+    assert M.check_write("My grandmother Ruth loves scarves", "grandmother Ruth") is None
+    assert run([("family", "Ruth", "parent", "mother Ruth")], ["My grandmother Ruth loves scarves"]) == \
+        [("rejected", "the quote 'mother Ruth' is not in the customer's messages in t-batch")]
+    # T22 a family name that is the customer's own: no self edge
+    me = q("MATCH (p:Person {me:true}) RETURN p.name")[0][0]
+    assert saved("family", me, "cousin", f"my cousin {me}") == \
+        ("rejected", f"{me!r} is the customer's own name; ask who they mean")
+    cid = M.stage(g, "family", me, "cousin", f"my cousin {me}", "t-self", next(t))  # past the re-check: the query guards
+    assert M.write(g, cand(cid), next(t)) == ("failed", "the database wrote nothing")
+    assert q("MATCH (a:Person {me:true})-[r:FAMILY]->(a) RETURN count(r)") == [[0]]
+    # T23 the same call twice in one turn: "same fact again", not superseded
+    assert run([("size", "Noah", "L", "Noah wears a large")] * 2, ["Noah wears a large"]) == \
+        [("noop", "same fact again"), ("promoted", "update (ended M)")]
+    M.PROMOTE_LOG.clear()
+    M.ALARM_LOG.clear()
+    M.PROMOTE_LOG.extend([({"kind": "size", "person": "Noah", "value": "L", "quote": "x"}, "noop", "same fact again"),
+                          ({"kind": "forget", "person": "me", "value": "outdoor", "quote": "forget outdoor"},
+                           "promoted", "ended (kept as history)")])
+    assert M.promote_report() == ["memory: staged 2 · promoted 1 · noop 1",
+                                  "  same fact again          size Noah L",
+                                  '  ended (kept as history)  forget me outdoor  "forget outdoor"']
     # T17 message content can be a list of blocks
     assert M._text([{"type": "text", "text": "Chloe is a medium now"}]) == "Chloe is a medium now"
     assert M._norm([{"type": "text", "text": "Chloe, M!"}]) == "chloe m" and M._text("x") == "x"
     print("OK: door, stage, promote in one query, supersede (latest valid), people first, re-checks, failed and "
-          "alarm, provenance, ask_memory guard, profile index, hook catches the alarm")
+          "alarm, provenance, ask_memory guard, profile index, hook: this chat only, any error is an alarm; gift slot by item, "
+          "whole-word quotes, no self edge, same fact again")
 finally:
     db.select_graph(name).delete()

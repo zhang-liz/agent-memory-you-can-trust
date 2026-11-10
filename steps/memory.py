@@ -78,23 +78,33 @@ def _aliases(cy, var):
 
 
 def _filtered(rest, names):
-    """A WHERE clause (with no OR) that keeps only current edges for one of these names."""
+    """A WHERE clause (with no OR) that keeps only current edges for one of these names.
+    r.current = true, a bare r.current, r.until IS NULL, or an alias: WITH r.current AS cur WHERE cur.
+    Not a filter: r.current IN [...], NOT r.current, any comparison but = true."""
+    flags = [f"{n}\\.current" for n in names]
+    flags += [a for n in names for a in re.findall(rf"\b{n}\.current\s+AS\s+(\w+)", rest, re.I)]
     for where in re.findall(rf"\bWHERE\b(.*?){CLAUSE_END}", rest, re.S | re.I):
         if re.search(r"\bOR\b", where, re.I):
             continue  # "current = true OR current = false" is no filter
-        for n in names:
-            if (re.search(rf"\b{n}\.current\s*=\s*true\b", where, re.I)
-                    or re.search(rf"\b{n}\.current\b(?!\s*(=|<>|IS\b))", where, re.I)
-                    or re.search(rf"\b{n}\.until\s+IS\s+NULL\b", where, re.I)):
+        for f in flags:
+            bare = re.sub(rf"\bNOT\s*\(?\s*{f}\b", " ", where, flags=re.I)  # NOT r.current keeps the ended ones
+            if (re.search(rf"(?<![\w.]){f}\s*=\s*true\b", where, re.I)
+                    or re.search(rf"(?<![\w.]){f}\b(?!\s*(=|<>|!=|<|>|IS\b|IN\b|\.))", bare, re.I)):
                 return True
+        if any(re.search(rf"\b{n}\.until\s+IS\s+NULL\b", where, re.I) for n in names):
+            return True
     return False
 
 
 def _returns_both(rest, names):
     """The last RETURN shows current and until, so the answer can tell now from before."""
     ret = re.findall(r"\bRETURN\b(.*)$", rest, re.S | re.I)
-    body = ret[-1] if ret else ""
-    return any(re.search(rf"\b{n}\.current\b", body) and re.search(rf"\b{n}\.until\b", body) for n in names)
+    body = re.split(r"\b(?:ORDER|SKIP|LIMIT)\b", ret[-1] if ret else "", flags=re.I)[0]
+    items = [re.sub(r"^\s*DISTINCT\s+", "", x, flags=re.I).strip() for x in body.split(",")]
+    whole = any(re.fullmatch(rf"(?:{n}|collect\(\s*{n}\s*\))(?:\s+AS\s+\w+)?", x, re.I)
+                for x in items for n in names)  # the edge itself: all its properties, current and until too
+    return whole or any(re.search(rf"\b{n}\.current\b", body) and re.search(rf"\b{n}\.until\b", body)
+                        for n in names)
 
 
 def missing_current(cypher):
@@ -220,9 +230,14 @@ ALLOWED = {"size": set(get_args(Size)), "family": set(get_args(Role)), "like": s
            "forget": set(get_args(Style)), "gift": None}  # a gift's value is the item name in the customer's words
 
 
+def said_in(quote, text):
+    """Whole words only: "mother Ruth" is not in "grandmother Ruth", "son Leo" is not in "godson Leo"."""
+    return f" {_norm(quote)} " in f" {_norm(text)} "
+
+
 def check_write(last_message, quote, new_name=None, value=None):
     """The checks that need no memory. None if it may be staged, else the reason."""
-    if not quote or _norm(quote) not in _norm(last_message):
+    if not _norm(quote or "") or not said_in(quote, last_message):
         return f"the quote {quote!r} is not in the customer's last message"
     if value is not None and not any(f" {w} " in f" {_norm(quote)} " for w in WORDS[value]):
         return f"the quote {quote!r} does not say {value!r}"
@@ -292,7 +307,7 @@ WRITE = {
         ON CREATE SET r.since = $ts, r.src = 'chat', r.quote = $quote, r.thread = $thread, r.cand = $cid
         SET c.status = CASE WHEN r.cand = $cid THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
         RETURN c.status, ended""",
-    "family": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
+    "family": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true}) WHERE me.name <> $person
         OPTIONAL MATCH (me)-[old:FAMILY {current:true}]->(:Person {name:$person}) WHERE old.role <> $value
         SET old.current = false, old.until = $ts
         WITH c, me, collect(old.role) AS ended
@@ -331,10 +346,17 @@ class PromoteAlarm(RuntimeError):
 
 
 def slot(c):
-    """The one fact a later message can change."""
+    """The one fact a later message can change. A gift's slot is the item recheck resolved:
+    "the jacket" and "the denim jacket" can be the same item."""
     if c["kind"] in ("like", "forget"):
         return ("style", c["value"])
-    return (c["kind"], _norm(c["value"]) if c["kind"] == "gift" else c["person"])
+    return (c["kind"], c["item"] if c["kind"] == "gift" else c["person"])
+
+
+def same(a, b):
+    """The same fact stated twice: same slot, same person, same value."""
+    value = (lambda c: c["item"]) if a["kind"] == "gift" else (lambda c: c["value"])
+    return a["kind"] == b["kind"] and slot(a) == slot(b) and a["person"] == b["person"] and value(a) == value(b)
 
 
 def recheck(g, c, texts, new_people=()):
@@ -342,7 +364,7 @@ def recheck(g, c, texts, new_people=()):
     allowed = ALLOWED.get(c["kind"], ())
     if c["kind"] not in ALLOWED or (allowed is not None and c["value"] not in allowed):
         return "rejected", f"{c['value']!r} is not an allowed {c['kind']}"
-    if not any(_norm(c["quote"]) in _norm(t) for t in texts):
+    if not any(said_in(c["quote"], t) for t in texts):
         return "rejected", f"the quote {c['quote']!r} is not in the customer's messages in {c['thread']}"
     said = check_write(c["quote"], c["quote"], c["person"] if c["kind"] == "family" else None,
                        None if c["kind"] == "gift" else c["value"])
@@ -350,6 +372,9 @@ def recheck(g, c, texts, new_people=()):
         return "rejected", said
     if c["kind"] == "gift" and c["person"] == "me":
         return "rejected", "a gift is for another person"
+    if c["kind"] == "family" and g.ro_query("MATCH (p:Person {me:true}) WHERE p.name = $n RETURN p",
+                                            {"n": c["person"]}).result_set:
+        return "rejected", f"{c['person']!r} is the customer's own name; ask who they mean"
     if c["kind"] in ("size", "gift") and c["person"] != "me" and not known(g, c["person"], new_people):
         return "rejected", f"{c['person']!r} is not a known person; save them with save_family first"
     if c["kind"] == "gift":
@@ -389,26 +414,29 @@ def write(g, c, ts):
     status, ended = rows[0]
     if status == "noop":
         return "noop", "no change"
-    return "promoted", ("delete" if c["kind"] == "forget" else f"update (ended {', '.join(ended)})" if ended else "add")
+    return "promoted", ("ended (kept as history)" if c["kind"] == "forget" else f"update (ended {', '.join(ended)})" if ended else "add")
 
 
-def promote(g, texts, now=now_ms, only=None):
+def promote(g, texts, now=now_ms, only=None, thread=None):
     """The single writer of facts. No model in it.
     texts(thread) -> the customer's messages in that chat, to check each quote against.
     Every candidate is checked first; the latest valid one per fact wins; people are written first.
+    thread: only that chat's candidates (the after-turn hook). None: every staged one (a queue or cron job).
     Raises PromoteAlarm if a write failed or anything is left staged.
     Two runs for one customer can't double-write: the write matches only status 'staged' ("taken").
     In production run one promote per customer at a time (a queue keyed by customer)."""
-    q = ("MATCH (c:Candidate {status:'staged'}) " + ("WHERE c.id IN $only " if only else "")
+    where = [w for w, on in (("c.id IN $only", only), ("c.thread = $thread", thread)) if on]
+    q = ("MATCH (c:Candidate {status:'staged'}) " + (f"WHERE {' AND '.join(where)} " if where else "")
          + "RETURN c ORDER BY c.staged_at")
-    cands = [dict(r[0].properties) for r in g.ro_query(q, {"only": list(only or [])}).result_set]
+    cands = [dict(r[0].properties) for r in g.ro_query(q, {"only": list(only or []), "thread": thread}).result_set]
     verdict = {c["id"]: recheck(g, c, texts(c["thread"])) for c in cands if c["kind"] == "family"}
     new_people = {c["person"] for c in cands if c["kind"] == "family" and verdict[c["id"]] is None}
     verdict |= {c["id"]: recheck(g, c, texts(c["thread"]), new_people) for c in cands if c["kind"] != "family"}
-    latest = {slot(c): c["id"] for c in cands if verdict[c["id"]] is None}  # in staged order: the last valid wins
+    latest = {slot(c): c for c in cands if verdict[c["id"]] is None}  # in staged order: the last valid wins
     for c in cands:
-        if verdict[c["id"]] is None and latest[slot(c)] != c["id"]:
-            verdict[c["id"]] = ("superseded", "a later message changed it")
+        win = latest.get(slot(c)) if verdict[c["id"]] is None else None
+        if win and win["id"] != c["id"]:
+            verdict[c["id"]] = ("noop", "same fact again") if same(c, win) else ("superseded", "a later message changed it")
     n = dict.fromkeys(STATUSES, 0)
     results = []
     for c in sorted(cands, key=lambda c: (c["kind"] != "family", c["staged_at"])):  # people first
@@ -449,11 +477,11 @@ def promote_report():
     for c, s, why in PROMOTE_LOG:
         fact = f"{c['kind']} {c['person']} {c['value']}"
         if s == "promoted":
-            lines.append(f"  {why:<18} {fact}  \"{c['quote']}\"")
+            lines.append(f"  {why:<24} {fact}  \"{c['quote']}\"")
         elif s == "noop":
-            lines.append(f"  {'no change':<18} {fact}")
+            lines.append(f"  {why:<24} {fact}")
         else:
-            lines.append(f"  {s:<18} {fact}: {why}")
+            lines.append(f"  {s:<24} {fact}: {why}")
     return lines + [f"ALARM: {a}" for a in ALARM_LOG]
 
 
@@ -472,7 +500,9 @@ class MemoryState(AgentState):
 
 
 def promote_after_turn(customer_id, saver):
-    """The after_agent hook: promote after every turn. In production a queue or cron runs the same promote()."""
+    """The after_agent hook: promote this chat's candidates after every turn. Leftovers from other
+    chats wait for a queue or cron job, which runs promote() for the whole customer.
+    Any error is logged and raised as an alarm; candidates stay staged for the retry; the reply always returns."""
     g, stored = write_graph(customer_id), thread_texts(saver)
 
     @after_agent(state_schema=MemoryState)
@@ -480,11 +510,15 @@ def promote_after_turn(customer_id, saver):
         here = get_config()["configurable"]["thread_id"]
         mine = [_text(m.content) for m in state["messages"] if isinstance(m, HumanMessage)]
         try:
-            _, results = promote(g, lambda t: mine if t == here else stored(t))
+            _, results = promote(g, lambda t: mine if t == here else stored(t), thread=here)
         except PromoteAlarm as e:  # loud, but the customer still gets the reply
             log.error("%s", e)
             ALARM_LOG.append(str(e))
             results = e.results
+        except Exception as e:  # noqa: BLE001 - e.g. the database is down: alarm, keep the reply
+            log.exception("promote failed")
+            ALARM_LOG.append(f"promote failed: {type(e).__name__}: {e}; candidates stay staged for the retry")
+            results = []
         refused = [f"{c['kind']} {c['person']} {c['value']}: {why}" for c, s, why in results if s == "rejected"]
         return {"memory_note": ("Not kept from your last turn: " + "; ".join(refused)) if refused else ""}
     return promote_step
