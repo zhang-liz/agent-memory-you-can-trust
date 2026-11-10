@@ -18,6 +18,8 @@ CHECKS = {  # name: Cypher that counts problems; 0 = PASS
         MATCH (a)-[r {current:true}]->(b)
         WITH a, b, type(r) AS t, coalesce(r.role, '') AS role, count(r) AS n WHERE n > 1
         RETURN count(*)""",
+    "No candidate stuck or failed": """
+        MATCH (c:Candidate) WHERE c.status IN ['staged', 'failed'] RETURN count(c)""",
     # off stage, in the repo
     "One current role per person": """
         MATCH (:Person {me:true})-[r:FAMILY {current:true}]->(p:Person)
@@ -29,8 +31,11 @@ CHECKS = {  # name: Cypher that counts problems; 0 = PASS
         RETURN count(r)""",
     "No memory mentions 'discount'": """
         MATCH (n) WHERE (n:Person OR n:Style) AND toLower(n.name) CONTAINS 'discount' RETURN count(n)""",
+    "Every chat fact has its quote": """
+        MATCH ()-[r]->() WHERE r.src = 'chat' AND (r.quote IS NULL OR r.thread IS NULL OR r.cand IS NULL)
+        RETURN count(r)""",
 }
-STAGE = list(CHECKS)[:3]  # the three shown on stage
+STAGE = list(CHECKS)[:4]  # the four shown on stage
 
 
 def other_customers_names(me_id):
@@ -85,21 +90,31 @@ if __name__ == "__main__":
     g = db.select_graph(name)
     try:
         t = iter(range(now_ms(), now_ms() + 10**9, 1000))
-        # the writes chat 1 should make: 5 adds
-        M.do_save_size(g, "me", "M", next(t)); M.do_like_style(g, "outdoor", next(t))
-        M.do_save_family(g, "Chloe", "sister", next(t)); M.do_save_size(g, "Chloe", "S", next(t))
-        M.do_mark_gift(g, "denim jacket", "Chloe", next(t))
+        # the writes chat 1 should make: 5 adds (staged, then promoted: the agent's write path)
+        M.save(g, "size", "me", "M", "I wear a medium", ts=next(t))
+        M.save(g, "like", "me", "outdoor", "I like outdoor stuff", ts=next(t))
+        M.save(g, "family", "Chloe", "sister", "My sister Chloe", ts=next(t))
+        M.save(g, "size", "Chloe", "S", "Chloe wears a small", ts=next(t))
+        M.save(g, "gift", "Chloe", "denim jacket", "The denim jacket was a gift for Chloe", ts=next(t))
         assert chat_fact_count(g) == 5, chat_fact_count(g)
         # chat 2: one update, one delete
-        M.do_save_size(g, "Chloe", "M", next(t)); M.do_forget_style(g, "outdoor", next(t))
+        M.save(g, "size", "Chloe", "M", "Chloe is a medium now", ts=next(t))
+        M.save(g, "forget", "me", "outdoor", "forget that I like outdoor stuff", ts=next(t))
         r = run_checks(g)
         show(r)
         assert set(r.values()) == {"PASS"}
+        # a candidate nobody promoted is caught
+        cid = M.stage(g, "like", "me", "casual", "I like casual", "x", next(t))
+        assert run_checks(g, names=STAGE)["No candidate stuck or failed"] == "FAIL"
+        M.promote(g, lambda th: ["I like casual"], now=lambda: next(t), only={cid})
+        assert run_checks(g, names=STAGE)["No candidate stuck or failed"] == "PASS"
         print("\nbring back the CREATE bug, save Chloe's size twice:")
         bring_back_create_bug(g, "Chloe", "M")
         r = run_checks(g, names=STAGE)
         show(r)
         assert r["No duplicate current edges"] == "FAIL" and r["One current size per person"] == "PASS"
+        assert r["No candidate stuck or failed"] == "PASS"
+        assert run_checks(g)["Every chat fact has its quote"] == "FAIL", "the bug's edge has no quote"
         print("\nOK: all PASS on a good graph; 'No duplicate current edges' FAILS with the CREATE bug")
     finally:
         db.select_graph(name).delete()
