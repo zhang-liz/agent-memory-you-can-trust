@@ -1,8 +1,9 @@
 """The stage runner: one beat per command. It sends the customer's message to the agent with a
-thread_id and prints the reply, the Cypher each read ran, and the rows. No times, no counts of
+thread_id and prints the reply, the Cypher each read ran, and the rows, then what the promote step
+kept or refused after the turn (and an ALARM line if it left work undone). No times, no counts of
 calls or tokens.
 
-    uv run python stage.py prep | restart | chat1 | chat2 | swap | unknown | bob | open | count | delete | evals | behavior
+    uv run python stage.py prep | restart | chat1 | chat2 | swap | unknown | bob | open | count | delete | promote | evals | behavior
 """
 import datetime as dt
 import sys
@@ -10,7 +11,8 @@ import sys
 sys.path.insert(0, "steps")
 import memory as M  # noqa: E402
 from agent import build_agent, chat  # noqa: E402
-from store import admin_db, graph_name, reset_customer  # noqa: E402
+from langchain_falkordb.checkpoint import FalkorDBSaver  # noqa: E402
+from store import ADMIN, HOST, PORT, admin_db, graph_name, reset_customer  # noqa: E402
 
 ev = __import__("6_evals")
 live = __import__("agent_live")
@@ -34,9 +36,16 @@ def table(rows):
         print("   " + "  ".join(cell(c, r.get(c)).ljust(w[c]) for c in cols))
 
 
+def memory():
+    for line in M.promote_report():
+        print("   " + line)
+
+
 def turn(customer_id, thread, text):
     M.QUERY_LOG.clear()
     M.ASK_LOG.clear()
+    M.PROMOTE_LOG.clear()
+    M.ALARM_LOG.clear()
     print(f"\nCustomer: {text}")
     reply = chat(build_agent(customer_id), thread, text)
     print(f"Agent:    {reply}\n")
@@ -44,6 +53,7 @@ def turn(customer_id, thread, text):
         print("   " + cypher.replace("\n", "\n   "))
         table(rows)
         print()
+    memory()
     return reply
 
 
@@ -89,6 +99,20 @@ elif beat == "delete":
     print(f"GRAPH.DELETE {victim}")
     db.select_graph(victim).delete()
     turn(ALICE, "chat-6", live.SWAP)
+elif beat == "promote":  # no model: the real bad call from a test run (PROTOTYPE_NOTES.md), staged as it came
+    M.PROMOTE_LOG.clear()
+    M.ALARM_LOG.clear()
+    print('Replay: save_family(name="Chloe", role="friend", quote="Chloe is a medium now")')
+    M.stage(alice, "family", "Chloe", "friend", "Chloe is a medium now", "chat-2")
+    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(ALICE), **ADMIN)
+    try:  # the path a queue or cron job takes: read the stored chat, then promote
+        M.promote(alice, M.thread_texts(saver))
+    except M.PromoteAlarm as e:
+        M.ALARM_LOG.append(str(e))
+    memory()
+    print()
+    cypher(alice, "MATCH (c:Candidate) RETURN c.kind AS kind, c.person AS person, c.value AS value, "
+                  "c.status AS status, c.reason AS reason ORDER BY c.staged_at")
 elif beat == "evals":
     for k, v in ev.run_checks(alice, names=ev.STAGE).items():
         print(f"{v}  {k}")
