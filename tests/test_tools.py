@@ -51,6 +51,11 @@ try:
     assert M.do_mark_gift(g, "denim jacket", "Chloe", next(t)).startswith("no change")
     assert M.do_mark_gift(g, "Denim Jacket", "Noah", next(t)).startswith("not saved")
     assert M.do_mark_gift(g, "ski boots", "Chloe", next(t)).startswith("not saved")
+    # the reply comes from the database: a gift to an unknown person is "not saved", never "added"
+    free = next(r[1] for r in M.find_items(g, "") if r[2] is None and r[1].lower() != "denim jacket")
+    before = chat_facts()
+    assert M.do_mark_gift(g, free, "Zed", next(t)).startswith("not saved")
+    assert chat_facts() == before, "nothing written for an unknown person"
     assert q("MATCH (:Item {id:'i1'})-[f:FOR]->() RETURN count(f)") == [[1]]
 
     # check_write: quote, known person, name

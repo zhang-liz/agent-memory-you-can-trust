@@ -194,8 +194,10 @@ def do_mark_gift(g, item, person, ts):
         return f"no change: the {name} is already a gift for {person}"
     if now_for is not None:
         return f"not saved: the {name} is already a gift for {now_for}"
-    g.query("""MATCH (i:Item {id:$i}), (p:Person {name:$p}) WHERE p.me IS NULL
-        CREATE (i)-[:FOR {src:'chat', since:$ts}]->(p)""", {"i": iid, "p": person, "ts": ts})
+    made = g.query("""MATCH (i:Item {id:$i}), (p:Person {name:$p}) WHERE p.me IS NULL
+        CREATE (i)-[:FOR {src:'chat', since:$ts}]->(p)""", {"i": iid, "p": person, "ts": ts}).relationships_created
+    if not made:  # report what the database did, never assume the write landed
+        return f"not saved: {person!r} is not a known person; save them with save_family first"
     return f"added: the {name} (item {iid}) was a gift for {person}"
 
 
