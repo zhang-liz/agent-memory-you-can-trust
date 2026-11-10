@@ -438,6 +438,25 @@ def save(g, kind, person, value, quote, thread="script", ts=None):
     return next(r for r in results if r[0]["id"] == cid)
 
 
+def promote_report():
+    """Lines for the stage runner: the counts, one line per candidate, and any alarm."""
+    lines = []
+    if PROMOTE_LOG:
+        n = {}
+        for _, s, _ in PROMOTE_LOG:
+            n[s] = n.get(s, 0) + 1
+        lines.append("memory: " + " · ".join([f"staged {len(PROMOTE_LOG)}"] + [f"{s} {n[s]}" for s in STATUSES if s in n]))
+    for c, s, why in PROMOTE_LOG:
+        fact = f"{c['kind']} {c['person']} {c['value']}"
+        if s == "promoted":
+            lines.append(f"  {why:<18} {fact}  \"{c['quote']}\"")
+        elif s == "noop":
+            lines.append(f"  {'no change':<18} {fact}")
+        else:
+            lines.append(f"  {s:<18} {fact}: {why}")
+    return lines + [f"ALARM: {a}" for a in ALARM_LOG]
+
+
 def thread_texts(saver):
     """texts(thread) from the checkpointer: what a queue or cron job uses once the turn is over.
     (Inside the turn the saver is a step behind, so the hook uses the turn's own messages.)"""

@@ -29,13 +29,18 @@ OTHER_CUSTOMERS = ("Bob", "Ellen", "Alex", "Tom", "Ryan", "Karen")
 def say(agent, thread, text):
     M.QUERY_LOG.clear()
     M.ASK_LOG.clear()
+    M.PROMOTE_LOG.clear()
+    M.ALARM_LOG.clear()
     reply = chat(agent, thread, text)
     calls = [m for m in agent.get_state({"configurable": {"thread_id": thread}}).values["messages"]
              if m.type == "tool"]
     print(f"[{thread}] customer: {text}")
     for m in calls[-8:]:
         print(f"   {m.name}: {m.content[:160]}")
-    print(f"   agent: {reply}\n")
+    print(f"   agent: {reply}")
+    for line in M.promote_report():  # what the promote step kept or refused after the turn
+        print(f"   {line}")
+    print()
     return reply
 
 
@@ -74,6 +79,8 @@ def chat1():
     assert n == 5, f"chat 1 wrote {n} facts, not 5: rerun or fix the prompt"
     r = ib.run_checks(graph(), ALICE)
     assert r["No 'likes formal' (the wedding was a one-off)"] == "PASS"
+    assert r["No candidate stuck or failed"] == "PASS" and r["Every chat fact has its quote"] == "PASS", r
+    assert not M.ALARM_LOG, M.ALARM_LOG
     return a
 
 
@@ -84,6 +91,9 @@ def rest(a):
     rows = graph().ro_query("""MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE]->(z) RETURN z.name, r.current
                                ORDER BY r.since""").result_set
     assert rows == [["S", False], ["M", True]], rows
+    quote, thread = graph().ro_query("""MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE {current:true}]->()
+                                        RETURN r.quote, r.thread""").result_set[0]
+    assert thread == "chat-2" and M._norm(quote) in M._norm(CHAT2), (quote, thread)
     reply = say(a, "chat-3", SWAP)
     reads = [q for q, _ in M.QUERY_LOG]
     assert any("WEARS_SIZE" in q for q in reads) and any("IN_STOCK" in q for q in reads), \
