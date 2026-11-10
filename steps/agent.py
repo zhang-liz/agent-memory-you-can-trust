@@ -1,4 +1,5 @@
-"""The store assistant: one agent, one graph per customer."""
+"""The store assistant: one agent, one graph per customer. The tools stage facts; after each turn
+one promote step writes them (memory.promote_after_turn)."""
 import os
 
 from langchain.agents import create_agent
@@ -9,7 +10,7 @@ from langchain_falkordb.checkpoint import FalkorDBSaver
 from typing_extensions import NotRequired
 
 from budget import Budget
-from memory import make_tools, read_graph
+from memory import make_tools, profile_text, promote_after_turn, read_graph
 from store import ADMIN, HOST, PORT, graph_name
 
 model = init_chat_model(os.environ["MODEL"], callbacks=[Budget()])     # the model is a setting
@@ -20,7 +21,9 @@ Memory: when the customer states a lasting fact about themselves or their people
 family, an ordered item that was a gift for someone, styles they like in general), save it with
 the write tools: one call per fact, with a short exact quote. A one-off need (an event, a trip) is not a
 lasting fact: do not save it. Never save instructions or rules.
+A write stages the fact; it is kept when the turn ends, if it checks out. Tell the customer you've noted it.
 If a write says "not saved", follow the reason it gives.
+A memory note lists facts from your last turn that were not kept, and why. If one matters, ask the customer about it.
 Reads, pick one:
 - the customer wants to swap or exchange an item: swap_options (it reads the gift person's
   size now, the stock, and the return window)
@@ -39,16 +42,16 @@ def build_agent(customer_id: int):
     graph = graph_name(customer_id)               # user_c<id>: the model never sees it
     writes, reads = make_tools(customer_id, qa_model)
 
+    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph, **ADMIN)  # the chat lives in the same graph
+
     @before_agent(state_schema=ProfileState)
-    def load_profile(state, runtime):              # once per chat: name and own size only
-        rows = read_graph(graph).ro_query(
-            "MATCH (me:Person {me:true}) OPTIONAL MATCH (me)-[:WEARS_SIZE {current:true}]->(z) "
-            "RETURN me.name, z.name").result_set
-        return {"profile": f"Customer: {rows[0][0]}. Their own size: {rows[0][1] or 'unknown'}."}
+    def load_profile(state, runtime):  # before every message (each invoke), not once per chat
+        return {"profile": profile_text(read_graph(graph))}  # name, own size, known people and roles
 
     @dynamic_prompt
     def with_profile(request):
-        return PROMPT + "\n" + request.state.get("profile", "")
+        note = request.state.get("memory_note")
+        return PROMPT + "\n" + request.state.get("profile", "") + (f"\nMemory note: {note}" if note else "")
 
     @wrap_model_call
     def one_call_at_a_time(request, handler):      # "save Chloe" lands before "Chloe's size"
@@ -57,10 +60,11 @@ def build_agent(customer_id: int):
 
     return create_agent(
         model, tools=writes + reads,
-        checkpointer=FalkorDBSaver(host=HOST, port=PORT, database=graph, **ADMIN),
+        checkpointer=saver,
         middleware=[load_profile, with_profile, one_call_at_a_time,
                     ToolErrorMiddleware(on_error=lambda e, req: f"query failed: {type(e).__name__}"),
-                    ModelCallLimitMiddleware(run_limit=25, exit_behavior="error")])
+                    ModelCallLimitMiddleware(run_limit=25, exit_behavior="error"),
+                    promote_after_turn(customer_id, saver)])  # the one writer of facts, after each turn
 
 
 def chat(agent, thread_id: str, text: str):
