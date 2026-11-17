@@ -1,6 +1,6 @@
-# Agent memory at scale with LangChain and FalkorDB
+# Long-term agent memory with LangChain and FalkorDB
 
-The code from the webinar "How to Build Agent Memory at Scale with LangChain". A store assistant
+The code from the webinar "How to Build Long-Term Agent Memory That You Can Actually Trust". A store assistant
 remembers each customer across chats: sizes, family, which order was a gift for whom, and the
 styles they like. One FalkorDB graph per customer, one shared catalog graph.
 

@@ -1,7 +1,7 @@
 [project]
 name = "langchain-memory-at-scale"
 version = "0.1.0"
-description = "Agent memory at scale with LangChain and FalkorDB: write, read, protect. Webinar companion repo."
+description = "Long-term agent memory with LangChain and FalkorDB: write, read, protect. Webinar companion repo."
 authors = [
     { name = "Liz Zhang", email = "hello.liz.zhang@gmail.com" }
 ]
