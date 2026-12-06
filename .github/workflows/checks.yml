@@ -17,7 +17,7 @@ jobs:
       OPENAI_API_KEY: ci-placeholder-no-model-calls
     steps:
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v10
+      - uses: astral-sh/setup-uv@v10.4.2
       - name: Settings
         run: cp .env.example .env
       - name: Start FalkorDB

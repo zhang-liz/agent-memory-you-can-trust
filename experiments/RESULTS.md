@@ -49,3 +49,36 @@ Notes for a fair claim:
   a Store would also block it. Do not claim it as a graph win.
 - History is not a clean graph win yet: 2 of 3 answers mixed in the current size.
 - n = 3 per side. Small.
+
+## Tokens per answered question as history grows (2026-11-16)
+
+Not on stage. `experiments/token_test.py`, model `openai:gpt-5.4-mini`, 3 runs per question per side
+(4 for the 2-chat swap, which includes the pilot). Raw rows: `logs/token_test_results.jsonl`.
+
+Side A keeps every past chat in the prompt and has the order tools only. Side B is the graph agent
+as built. Both get the same facts and the same checks. One generator makes the history at every size.
+
+Median input tokens per question (A / B), and right answers (A / B):
+
+| Past chats (stated facts) | Swap | Size now and before | Unknown person |
+|---|---|---|---|
+| 2 (5) | 3,900 / 1,926, right 4/4 / 4/4 | 469 / 2,817, right 3/3 / 3/3 | 462 / 2,666, right 3/3 / 3/3 |
+| 50 (31) | 12,665 / 2,028, right 1/3 / 3/3 | 12,669 / 2,917, right 3/3 / 3/3 | 5,717 / 2,768, right 3/3 / 3/3 |
+| 200 (92) | 68,376 / 2,278, right 2/3 / 3/3 | 45,143 / 3,168, right 3/3 / 3/3 | 21,954 / 3,019, right 3/3 / 3/3 |
+
+Result: side B stays near 2,000 to 3,200 input tokens at every size. Side A grows with the history.
+At 2 chats side A is cheaper on the two memory questions. At 50 chats side B uses 2 to 6 times fewer
+input tokens, and at 200 chats 7 to 30 times fewer.
+
+Limits:
+- Reads only. Saving chat 1 and chat 2 on side B cost about 9,600 to 11,200 input tokens (9 model
+  calls) at each size. Side A's cost to hold a chat was not measured.
+- Prompt caching. The test repeats the same long prompt within minutes, so most of side A's input was
+  served from the cache (for example 21,888 of 21,954 tokens). Cached input costs a tenth of the price,
+  so in dollars the gap is smaller than in tokens, and on the unknown-person question at 200 chats
+  side A is cheaper in dollars while the cache is warm. A real customer who comes back days later
+  gets no cache.
+- 3 runs per cell: medians and ranges, no significance claim. The filler chats are templated text,
+  about 115 tokens each; real chats are longer.
+- Spend: $0.47 on the test's own ledger (`logs/token_test_ledger.json`), priced with no cache
+  discount, so it is an upper bound.
