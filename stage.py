@@ -121,6 +121,7 @@ elif beat == "evals":
         ev.bring_back_create_bug(emma, "Chloe", "M")
         for k, v in ev.run_checks(emma, names=ev.STAGE).items():
             print(f"{v}  {k}")
+        ev.undo_create_bug(emma)  # later beats (behavior) run on a clean graph
 elif beat == "behavior":  # 5 checks on the agent's replies; Emma's graph as the show left it
     sys.argv = ["7_behavior_evals.py", "--no-setup"]
     import runpy

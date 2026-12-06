@@ -67,8 +67,13 @@ def bring_back_create_bug(g, person, size):
     """The prototype's real bug: CREATE in place of MERGE, so saving the same fact twice
     makes two current edges (PROTOTYPE_NOTES.md, step 2)."""
     g.query("""MATCH (p:Person {name:$p}) MERGE (z:Size {name:$s})
-               CREATE (p)-[:WEARS_SIZE {current:true, since:$t, src:'chat'}]->(z)""",
+               CREATE (p)-[:WEARS_SIZE {current:true, since:$t, src:'chat', bug:true}]->(z)""",
             {"p": person, "s": size, "t": now_ms()})
+
+
+def undo_create_bug(g):
+    """Remove the edge bring_back_create_bug() added, so later beats run on a clean graph."""
+    g.query("MATCH ()-[r:WEARS_SIZE {bug:true}]->() DELETE r")
 
 
 def show(results):
@@ -115,6 +120,8 @@ if __name__ == "__main__":
         assert r["No duplicate current edges"] == "FAIL" and r["One current size per person"] == "PASS"
         assert r["No candidate stuck or failed"] == "PASS"
         assert run_checks(g)["Every chat fact has its quote"] == "FAIL", "the bug's edge has no quote"
-        print("\nOK: all PASS on a good graph; 'No duplicate current edges' FAILS with the CREATE bug")
+        undo_create_bug(g)
+        assert set(run_checks(g).values()) == {"PASS"}, "undo_create_bug leaves a clean graph"
+        print("\nOK: all PASS on a good graph; 'No duplicate current edges' FAILS with the CREATE bug; undo cleans it")
     finally:
         db.select_graph(name).delete()
