@@ -3,7 +3,7 @@
 services:
   falkordb:
     image: falkordb/falkordb:6.0.4
-    container_name: lc-store-falkordb
+    container_name: agent-memory-falkordb
     ports: ["6379:6379", "3000:3000"]
     environment:
       REDIS_ARGS: "--aclfile /etc/falkordb/users.acl"

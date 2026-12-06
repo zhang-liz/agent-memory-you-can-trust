@@ -1,7 +1,7 @@
 [project]
-name = "langchain-memory-at-scale"
+name = "agent-memory-you-can-trust"
 version = "0.1.0"
-description = "Long-term agent memory with LangChain and FalkorDB: write, read, protect. Webinar companion repo."
+description = "Long-term agent memory you can trust, on FalkorDB. Webinar companion repo."
 authors = [
     { name = "Liz Zhang", email = "hello.liz.zhang@gmail.com" }
 ]
@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.scripts]
-langchain-memory-at-scale = "langchain_memory_at_scale:main"
+agent-memory-you-can-trust = "agent_memory_you_can_trust:main"
 
 [build-system]
 requires = ["uv_build>=0.12.6,<0.13.0"]

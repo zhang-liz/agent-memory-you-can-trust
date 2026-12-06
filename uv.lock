@@ -3,6 +3,39 @@ revision = 3
 requires-python = ">=3.12"
 
 [[package]]
+name = "agent-memory-you-can-trust"
+version = "0.1.0"
+source = { editable = "." }
+dependencies = [
+    { name = "langchain" },
+    { name = "langchain-falkordb", extra = ["langgraph"] },
+    { name = "langchain-openai" },
+    { name = "langgraph" },
+    { name = "python-dotenv" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "faker" },
+    { name = "tiktoken" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "langchain", specifier = "==1.4.9" },
+    { name = "langchain-falkordb", extras = ["langgraph"], specifier = "==0.2.0" },
+    { name = "langchain-openai", specifier = "==1.7.4" },
+    { name = "langgraph", specifier = "==1.2.20" },
+    { name = "python-dotenv", specifier = "==1.2.4" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "faker", specifier = ">=40.44.0" },
+    { name = "tiktoken", specifier = ">=0.14.0" },
+]
+
+[[package]]
 name = "annotated-types"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -456,39 +489,6 @@ wheels = [
 langgraph = [
     { name = "langgraph" },
     { name = "langgraph-checkpoint" },
-]
-
-[[package]]
-name = "langchain-memory-at-scale"
-version = "0.1.0"
-source = { editable = "." }
-dependencies = [
-    { name = "langchain" },
-    { name = "langchain-falkordb", extra = ["langgraph"] },
-    { name = "langchain-openai" },
-    { name = "langgraph" },
-    { name = "python-dotenv" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "faker" },
-    { name = "tiktoken" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "langchain", specifier = "==1.4.9" },
-    { name = "langchain-falkordb", extras = ["langgraph"], specifier = "==0.2.0" },
-    { name = "langchain-openai", specifier = "==1.7.4" },
-    { name = "langgraph", specifier = "==1.2.20" },
-    { name = "python-dotenv", specifier = "==1.2.4" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "faker", specifier = ">=40.44.0" },
-    { name = "tiktoken", specifier = ">=0.14.0" },
 ]
 
 [[package]]

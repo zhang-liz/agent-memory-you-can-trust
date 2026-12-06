@@ -1,4 +1,4 @@
-# Long-term agent memory with LangChain and FalkorDB
+# Long-term agent memory you can trust, on FalkorDB
 
 The code from the webinar "How to Build Long-Term Agent Memory You Can Trust". A store assistant
 remembers each customer across chats: sizes, family, which order was a gift for whom, and the
@@ -7,7 +7,7 @@ styles they like. One FalkorDB graph per customer, one shared catalog graph.
 ## Start
 
 ```bash
-git clone https://github.com/zhang-liz/langchain-memory-at-scale && cd langchain-memory-at-scale
+git clone https://github.com/zhang-liz/agent-memory-you-can-trust && cd agent-memory-you-can-trust
 cp .env.example .env          # set OPENAI_API_KEY for the live steps
 docker compose up -d          # FalkorDB 6.0.4 with two logins (users.acl)
 uv sync
@@ -47,7 +47,7 @@ customer, one promote per customer at a time, and picks up what other chats left
 | `steps/0_naive.py` | The same assistant with no memory tools |
 | `scripts_load_all.py` | Many customer graphs: `--graphs 2000` on a laptop |
 | `tests/` | Unit checks for the tools (no model) and for the stage runner |
-| `experiments/` | Off stage: the same chats on a LangChain Store, and the fair result (`RESULTS.md`) |
+| `experiments/` | Off stage: the same chats on a key-value store, and the fair result (`RESULTS.md`) |
 
 Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py` and
 `tests/test_stage.py` call the model. `steps/budget.py` stops every run at $5 in total
