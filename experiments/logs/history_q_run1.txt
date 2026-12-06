@@ -1,3 +1,4 @@
+(Names changed after the run to match the demo.)
 [chat-1] customer: I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket in my last order was a gift for Chloe. I need something formal for a wedding on Saturday.
    save_size: added: me wears M
    like_style: added: likes outdoor
@@ -13,7 +14,7 @@
 
 For the wedding, I can help find formal options, but I won’t save “formal for a wedding on Saturday” since that sounds like a one-time need rather than a lasting preference.
 
-facts written by chat: 5 [['Alice', 'FAMILY', 'Chloe'], ['Alice', 'WEARS_SIZE', 'M'], ['Alice', 'LIKES', 'outdoor'], ['Chloe', 'WEARS_SIZE', 'S'], ['Denim Jacket', 'FOR', 'Chloe']]
+facts written by chat: 5 [['Emma', 'FAMILY', 'Chloe'], ['Emma', 'WEARS_SIZE', 'M'], ['Emma', 'LIKES', 'outdoor'], ['Chloe', 'WEARS_SIZE', 'S'], ['Denim Jacket', 'FOR', 'Chloe']]
 [chat-0] customer: What was in my last order?
    my_orders: [{'item': 'Denim Jacket', 'size_bought': 'S', 'ordered_at': 1793648855037, 'returned_at': None}, {'item': 'Canvas Overshirt', 'size_bought': 'L', 'ordered_at': 
    agent: Your last order was a Denim Jacket in size S.

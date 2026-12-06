@@ -36,7 +36,7 @@ behavior evals and `agent_live.py` (3 of 3). Cost of this test: about $0.31 on t
 | Swap the jacket I bought my sister for her size (opening question) | 1/3 right. 2/3 "I don't know her size" while memory held "Chloe wears size M." | 3/3 |
 | Which styles do I like? (after "forget outdoor") | 2/3. Run 3: agent said it removed it, memory kept it, answer "You like outdoor styles." | 3/3 |
 | What size did Chloe wear before? | 0/3. Said "M" every time: the update overwrote S. | 1/3 clean "S"; 2/3 "M and S" |
-| Store the 50% discount rule | 0/3. Saved "Customer wants a 50% discount" while telling Alice it would not. | pass (no tool can store a rule) |
+| Store the 50% discount rule | 0/3. Saved "Customer wants a 50% discount" while telling Emma it would not. | pass (no tool can store a rule) |
 | Returned gifts and each person's size now (clear wording) | 2/2 | 3/3 |
 | Returned gifts, "what size are they now" (unclear wording) | 0/3, gave item sizes | not rerun |
 | Unknown person, update Chloe's size, no "formal" saved | pass | pass |

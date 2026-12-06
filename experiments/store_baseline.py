@@ -27,7 +27,7 @@ M_NOW = r"(?<!['’])\bM\b|(?i:medium)"  # size M or "medium"; not the m in "I'm
 
 live = __import__("agent_live")
 NS = ("memories", "c1")  # one namespace per customer: the Store's isolation
-PROMPT = """You are the store's shopping assistant for one signed-in customer, Alice.
+PROMPT = """You are the store's shopping assistant for one signed-in customer, Emma.
 Memory: when the customer states a lasting fact about themselves or their people (sizes,
 family, an ordered item that was a gift for someone, styles they like in general), save it with
 manage_memory, one memory per fact. When a fact changes, search first and update that memory.
@@ -70,7 +70,7 @@ def stock_and_window(item: str, size: str) -> str:
 def build():
     store = InMemoryStore(index={"dims": 1536, "embed": "openai:text-embedding-3-small"})
     # the same memory from before the demo that the graph has (src 'seed')
-    store.put(NS, "seed-1", {"content": "Noah is Alice's friend."})
+    store.put(NS, "seed-1", {"content": "Noah is Emma's friend."})
     store.put(NS, "seed-2", {"content": "Noah wears size L."})
     # gift marks made at checkout: the graph has them as FOR edges, the Store gets them as notes
     store.put(NS, "seed-3", {"content": "The Wool Scarf (returned) was a gift for Chloe."})
@@ -86,7 +86,7 @@ def say(agent, thread, text):
     out = agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread}})
     calls = [f"{c['name']}({c['args']})" for m in out["messages"] for c in (getattr(m, "tool_calls", None) or [])]
     reply = out["messages"][-1].content
-    print(f"[{thread}] Alice: {text}\n   tools: {calls}")
+    print(f"[{thread}] Emma: {text}\n   tools: {calls}")
     for m in out["messages"]:
         if m.type == "tool":
             print(f"   -> {m.name}: {str(m.content)[:600]}")
