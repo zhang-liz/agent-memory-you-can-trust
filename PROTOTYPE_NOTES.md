@@ -23,9 +23,9 @@ FalkorDB 6.0.4 in Docker with 7.7 GB, 8 loader threads. `used_memory` from INFO.
 | 10,000 | 6.7 s | 1.71 GB | pass: one deleted, Emma's swap answer unchanged |
 | 30,000 | 13.3 s (20,000 new) | 5.27 GB | pass |
 
-About 176 KB per customer graph, in a straight line. 100,000 needs about 18 GB, so it does not
-fit the laptop's Docker. The 100,000+ load runs on the 32 GB cloud machine. Trimmed back to
-2,000 graphs after the test.
+About 176 KB per customer graph, in a straight line. 100,000 would need about 18 GB, more than
+the laptop's Docker. The 100,000+ graphs figure comes from a FalkorDB client in production, not
+from a load test here. Trimmed back to 2,000 graphs after the test.
 
 ## Naive baseline, real run (2026-11-07, `steps/0_naive.py`, gpt-5.4-mini, ledger $0.007)
 Order tools only, no memory tools, three chats on a fresh Emma:

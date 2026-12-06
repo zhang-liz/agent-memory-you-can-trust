@@ -46,7 +46,7 @@ customer, one promote per customer at a time, and picks up what other chats left
 | `steps/4b_shared_leak.py` | One shared graph, one forgotten `WHERE` (no model needed) |
 | `steps/0_naive.py` | The same assistant with no memory tools |
 | `scripts_load_all.py` | Many customer graphs: `--graphs 2000` on a laptop |
-| `tests/` | Unit checks for the tools (no model) and for the stage runner |
+| `tests/` | Unit checks for the tools, no model: `uv run python tests/test_tools.py`. `tests/test_stage.py` runs the stage beats and calls the model |
 | `experiments/` | Off stage: the same chats on a key-value store, and the fair result (`RESULTS.md`) |
 
 Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py` and
