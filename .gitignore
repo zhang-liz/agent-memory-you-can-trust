@@ -14,3 +14,9 @@ data/private/
 users.cloud.acl
 results_scale.json.local
 results_scale.json
+
+# OS and tools
+.DS_Store
+.pytest_cache/
+.env.*
+!.env.example

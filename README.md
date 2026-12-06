@@ -8,6 +8,9 @@ styles they like. One FalkorDB graph per customer, one shared catalog graph.
 
 ## Start
 
+You need Docker, [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you), and an
+OpenAI key for the live steps only. The setup check and the tests need no key.
+
 ```bash
 git clone https://github.com/zhang-liz/agent-memory-you-can-trust && cd agent-memory-you-can-trust
 cp .env.example .env          # set OPENAI_API_KEY for the live steps

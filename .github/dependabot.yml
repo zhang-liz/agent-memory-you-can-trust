@@ -1,0 +1,7 @@
+# Keeps the CI actions current. The Python pins stay exact on purpose: they match the webinar.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

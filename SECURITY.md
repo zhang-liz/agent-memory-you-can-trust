@@ -1,5 +1,9 @@
 # Security
 
+## Supported versions
+
+Only the latest `main`.
+
 ## Report a problem
 
 Please don't open a public issue for a security problem. Use the repository's

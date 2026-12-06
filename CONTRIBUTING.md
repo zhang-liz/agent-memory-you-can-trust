@@ -25,7 +25,7 @@ Run them only if your change touches the agent's replies, and say so in the pull
 
 ## Rules for changes
 
-- Pin exact versions in `pyproject.toml` and commit `uv.lock`.
+- Pin exact versions of runtime dependencies in `pyproject.toml` and commit `uv.lock`.
 - Keep the memory rules: typed write tools, stage then one checked write,
   end dates instead of overwrites, one graph per customer, exact tests on the graph.
 - Never commit `.env` or a real password. `users.acl` holds local demo passwords only.
