@@ -6,7 +6,7 @@ features are welcome as an issue first, so we can talk about where they fit.
 
 ## Set up
 
-Follow "Start" in the README. `uv run verify.py` must print OK on every line.
+Follow "Start" in the README. `uv run verify.py` must print no FAIL line (SKIP for the model key is fine).
 
 ## Before you open a pull request
 

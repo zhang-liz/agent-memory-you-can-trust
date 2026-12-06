@@ -1,4 +1,4 @@
-"""Check your setup and load the demo data. Prints OK or FAIL with a fix for each check.
+"""Check your setup and load the demo data. Prints OK, SKIP or FAIL with a fix for each check.
 
     docker compose up -d
     uv sync
@@ -16,11 +16,17 @@ load_dotenv(pathlib.Path(__file__).parent / ".env")
 ok = True
 
 
+class Skip(Exception):
+    """Not needed for the setup check or the tests; needed for the live steps."""
+
+
 def check(name, fn, fix):
     global ok
     try:
         detail = fn()
         print(f"OK    {name}" + (f" ({detail})" if detail else ""))
+    except Skip as e:
+        print(f"SKIP  {name}: {e}\n      for the live steps: {fix}")
     except Exception as e:  # noqa: BLE001
         ok = False
         print(f"FAIL  {name}: {type(e).__name__}: {str(e)[:200]}\n      fix: {fix}")
@@ -67,7 +73,8 @@ def reader():
 
 def model_key():
     assert os.getenv("MODEL"), "MODEL is empty"
-    assert os.getenv("OPENAI_API_KEY"), "OPENAI_API_KEY is empty"
+    if not os.getenv("OPENAI_API_KEY"):
+        raise Skip("OPENAI_API_KEY is empty; the setup check and the tests do not need it")
     return f"{os.environ['MODEL']}; only the live steps call it"
 
 
@@ -77,6 +84,6 @@ check("pinned packages", pins, "uv sync")
 check("FalkorDB admin login", admin, "docker compose up -d (and check FALKORDB_* in .env match users.acl)")
 check("demo data", data, "check the admin login above first")
 check("read-only login", reader, "users.acl must hold the reader line with +info; then docker compose up -d --force-recreate")
-check("model setting", model_key, "cp .env.example .env, then set OPENAI_API_KEY")
+check("model setting", model_key, "set MODEL and OPENAI_API_KEY in .env (see .env.example)")
 print("\nAll good. Try: uv run python stage.py prep" if ok else "\nFix the FAIL lines, then run this again.")
 sys.exit(0 if ok else 1)
