@@ -81,7 +81,7 @@ if __name__ == "__main__":
         assert g.ro_query("MATCH (c:Candidate) WHERE c.status IN ['staged', 'failed'] RETURN count(c)").result_set \
             == [[0]]
         print("returns agent tools:", sorted(sub_tools))
-        print("OK: only the supervisor stages; promote is the one writer; the returns agent read Alice's graph only")
+        print("OK: only the supervisor stages; promote is the one writer; the returns agent read Emma's graph only")
     finally:
         for cid in (ME, OTHER):
             db.select_graph(graph_name(cid)).delete()

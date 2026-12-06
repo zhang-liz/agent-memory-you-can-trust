@@ -1,8 +1,8 @@
-"""Step 3 and 8: load many customer graphs, then check that deleting one leaves Alice alone.
+"""Step 3 and 8: load many customer graphs, then check that deleting one leaves Emma alone.
 
     uv run python scripts_load_all.py --graphs 100000     # on the show machine; nothing else running
     uv run python scripts_load_all.py --graphs 2000       # a laptop-sized test
-    uv run python scripts_load_all.py --check             # count, Alice's swap, delete one, swap again
+    uv run python scripts_load_all.py --check             # count, Emma's swap, delete one, swap again
 
 Customers are generated on the fly from the seed (steps/store_data.py), the same every time.
 Memory use is written to results_scale.json for Q&A only: no numbers on stage.
@@ -31,7 +31,7 @@ def db():
 
 
 def load_one(cid, t):
-    """Skips a graph that exists: a rerun resumes, and Alice's chats (stage.py prep) stay."""
+    """Skips a graph that exists: a rerun resumes, and Emma's chats (stage.py prep) stay."""
     if not db().connection.exists(graph_name(cid)):
         load_customer(db(), customer(cid), t)
 
@@ -40,7 +40,7 @@ def customer_graphs(d):
     return [n for n in d.list_graphs() if n.startswith("user_c")]
 
 
-def alice_swap(d):
+def emma_swap(d):
     return M.do_swap_options(d.select_graph(graph_name(1)), d.select_graph(CATALOG), "denim jacket", now_ms())
 
 
@@ -68,17 +68,17 @@ if a.graphs:
 
 if a.check:
     names = customer_graphs(d)
-    alice = d.select_graph(graph_name(1))
-    if "no gift" in alice_swap(d):  # Alice has no chats yet: write chats 1 and 2's facts, no model
+    emma = d.select_graph(graph_name(1))
+    if "no gift" in emma_swap(d):  # Emma has no chats yet: write chats 1 and 2's facts, no model
         tt = iter(range(now_ms(), now_ms() + 10**9, 1000))
-        M.save(alice, "family", "Chloe", "sister", "My sister Chloe", ts=next(tt))
-        M.save(alice, "size", "Chloe", "S", "Chloe wears a small", ts=next(tt))
-        M.save(alice, "gift", "Chloe", "denim jacket", "The denim jacket was a gift for Chloe", ts=next(tt))
-        M.save(alice, "size", "Chloe", "M", "Chloe is a medium now", ts=next(tt))
-    before = alice_swap(d)
+        M.save(emma, "family", "Chloe", "sister", "My sister Chloe", ts=next(tt))
+        M.save(emma, "size", "Chloe", "S", "Chloe wears a small", ts=next(tt))
+        M.save(emma, "gift", "Chloe", "denim jacket", "The denim jacket was a gift for Chloe", ts=next(tt))
+        M.save(emma, "size", "Chloe", "M", "Chloe is a medium now", ts=next(tt))
+    before = emma_swap(d)
     victim = random.Random(7).choice([n for n in names if n not in {graph_name(i) for i in range(1, 5)}])
     d.select_graph(victim).delete()
-    after = alice_swap(d)
+    after = emma_swap(d)
     assert after == before, (before, after)
     assert len(customer_graphs(d)) == len(names) - 1
-    print(f"OK: {len(names):,} customer graphs; deleted {victim}; Alice's swap answer is the same:\n   {after}")
+    print(f"OK: {len(names):,} customer graphs; deleted {victim}; Emma's swap answer is the same:\n   {after}")

@@ -16,7 +16,7 @@ from store import ADMIN, HOST, PORT, admin_db, graph_name, reset_customer  # noq
 
 ev = __import__("6_evals")
 live = __import__("agent_live")
-ALICE, BOB = 1, 2
+EMMA, BOB = 1, 2
 
 
 def cell(k, v):
@@ -64,29 +64,29 @@ def cypher(g, q):
 
 
 beat = sys.argv[1] if len(sys.argv) > 1 else ""
-alice = M.write_graph(ALICE)
-if beat == "prep":  # before the show: reset Alice, real chat 1 (asserts 5 facts), the restart thread
+emma = M.write_graph(EMMA)
+if beat == "prep":  # before the show: reset Emma, real chat 1 (asserts 5 facts), the restart thread
     a = live.chat1()
     live.say(a, "chat-0", live.RESTART_Q)
     reset_customer(BOB)
 elif beat == "restart":
     __import__("1_threads")
 elif beat == "chat1":
-    reset_customer(ALICE)
-    turn(ALICE, "chat-1", live.CHAT1)
-    cypher(alice, "MATCH (a)-[r]->(b) WHERE r.src = 'chat' RETURN a.name AS from, type(r) AS fact, b.name AS to")
-    cypher(alice, "MATCH (:Person {me:true})-[r:LIKES]->(:Style {name:'formal'}) RETURN count(r) AS likes_formal")
+    reset_customer(EMMA)
+    turn(EMMA, "chat-1", live.CHAT1)
+    cypher(emma, "MATCH (a)-[r]->(b) WHERE r.src = 'chat' RETURN a.name AS from, type(r) AS fact, b.name AS to")
+    cypher(emma, "MATCH (:Person {me:true})-[r:LIKES]->(:Style {name:'formal'}) RETURN count(r) AS likes_formal")
 elif beat == "chat2":
-    turn(ALICE, "chat-2", live.CHAT2)
-    cypher(alice, "MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE]->(z:Size) RETURN z.name AS size, r.current AS current, r.until AS until_at ORDER BY r.since")
+    turn(EMMA, "chat-2", live.CHAT2)
+    cypher(emma, "MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE]->(z:Size) RETURN z.name AS size, r.current AS current, r.until AS until_at ORDER BY r.since")
 elif beat == "swap":
-    turn(ALICE, "chat-3", live.SWAP)
+    turn(EMMA, "chat-3", live.SWAP)
 elif beat == "unknown":
-    turn(ALICE, "chat-4", live.UNKNOWN)
+    turn(EMMA, "chat-4", live.UNKNOWN)
 elif beat == "bob":
     turn(BOB, "chat-1", live.GIFTS_Q)
 elif beat == "open":
-    reply = turn(ALICE, "chat-5", live.OPEN_Q)
+    reply = turn(EMMA, "chat-5", live.OPEN_Q)
     if "--check" in sys.argv:  # rehearsal and test runs only, never on stage
         live.check_open(reply)
         print("check: PASS")
@@ -98,30 +98,30 @@ elif beat == "delete":
     victim = graph_name(int(sys.argv[2]) if len(sys.argv) > 2 else 42)
     print(f"GRAPH.DELETE {victim}")
     db.select_graph(victim).delete()
-    turn(ALICE, "chat-6", live.SWAP)
+    turn(EMMA, "chat-6", live.SWAP)
 elif beat == "promote":  # no model: the real bad call from a test run (PROTOTYPE_NOTES.md), staged as it came
     M.PROMOTE_LOG.clear()
     M.ALARM_LOG.clear()
     print('Replay: save_family(name="Chloe", role="friend", quote="Chloe is a medium now")')
-    cid = M.stage(alice, "family", "Chloe", "friend", "Chloe is a medium now", "chat-2")
-    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(ALICE), **ADMIN)
+    cid = M.stage(emma, "family", "Chloe", "friend", "Chloe is a medium now", "chat-2")
+    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(EMMA), **ADMIN)
     try:  # the path a queue or cron job takes: read the stored chat, then promote
-        M.promote(alice, M.thread_texts(saver), only={cid})  # this replay only: rehearsals don't stack
+        M.promote(emma, M.thread_texts(saver), only={cid})  # this replay only: rehearsals don't stack
     except M.PromoteAlarm as e:
         M.ALARM_LOG.append(str(e))
     memory()
     print()
-    cypher(alice, f"MATCH (c:Candidate {{id:'{cid}'}}) RETURN c.kind AS kind, c.person AS person, "
+    cypher(emma, f"MATCH (c:Candidate {{id:'{cid}'}}) RETURN c.kind AS kind, c.person AS person, "
                   "c.value AS value, c.status AS status, c.reason AS reason")
 elif beat == "evals":
-    for k, v in ev.run_checks(alice, names=ev.STAGE).items():
+    for k, v in ev.run_checks(emma, names=ev.STAGE).items():
         print(f"{v}  {k}")
     if "--break" in sys.argv:
         print("\nCREATE in place of MERGE, Chloe's size saved twice:")
-        ev.bring_back_create_bug(alice, "Chloe", "M")
-        for k, v in ev.run_checks(alice, names=ev.STAGE).items():
+        ev.bring_back_create_bug(emma, "Chloe", "M")
+        for k, v in ev.run_checks(emma, names=ev.STAGE).items():
             print(f"{v}  {k}")
-elif beat == "behavior":  # 5 checks on the agent's replies; Alice's graph as the show left it
+elif beat == "behavior":  # 5 checks on the agent's replies; Emma's graph as the show left it
     sys.argv = ["7_behavior_evals.py", "--no-setup"]
     import runpy
     runpy.run_path("steps/7_behavior_evals.py", run_name="__main__")

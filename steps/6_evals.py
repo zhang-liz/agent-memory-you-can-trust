@@ -1,7 +1,7 @@
 """Step 6: memory evals as Cypher checks. The graph's state is exact, so each check is exact.
 
-    uv run python steps/6_evals.py            # on a scratch copy of Alice: PASS, then the CREATE bug, then FAIL
-    uv run python steps/6_evals.py --customer 1   # on Alice's real graph (after the chats)
+    uv run python steps/6_evals.py            # on a scratch copy of Emma: PASS, then the CREATE bug, then FAIL
+    uv run python steps/6_evals.py --customer 1   # on Emma's real graph (after the chats)
 """
 import sys
 

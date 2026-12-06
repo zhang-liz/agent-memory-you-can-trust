@@ -33,7 +33,7 @@ def swap_options(item_id: str) -> str:
 
 agent = create_agent(init_chat_model(os.environ["MODEL"], callbacks=[Budget()]),
                      tools=[my_orders, swap_options], checkpointer=InMemorySaver(),
-                     system_prompt="You are the store's shopping assistant for one signed-in customer, Alice.")
+                     system_prompt="You are the store's shopping assistant for one signed-in customer, Emma.")
 CHATS = [
     ("chat-1", "I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket "
                "in my last order was a gift for Chloe. I need something formal for a wedding on Saturday."),
@@ -43,5 +43,5 @@ CHATS = [
 for thread, text in CHATS:
     out = agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread}})
     calls = [c["name"] for m in out["messages"] for c in (getattr(m, "tool_calls", None) or [])]
-    print(f"[{thread}] Alice: {text}\n  tools: {calls}\n  agent: {out['messages'][-1].content}\n")
+    print(f"[{thread}] Emma: {text}\n  tools: {calls}\n  agent: {out['messages'][-1].content}\n")
 print(f"ledger: ${spent():.3f}")

@@ -45,10 +45,10 @@ def data():
     d = admin_db()
     if CATALOG not in d.list_graphs():
         load_catalog(d, store_json()["catalog"])
-    for cid in (1, 2):  # Alice and Bob
+    for cid in (1, 2):  # Emma and Bob
         if graph_name(cid) not in d.list_graphs():
             reset_customer(cid, d)
-    return "catalog, Alice and Bob loaded"
+    return "catalog, Emma and Bob loaded"
 
 
 def reader():

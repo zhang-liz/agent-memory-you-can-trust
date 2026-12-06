@@ -1,7 +1,7 @@
 """Step 12: the leak slide, from a real run. No model.
 
 Most apps keep every customer in one shared store, so every query needs a customer filter.
-This puts Alice, Alex and Tom in one small shared graph and runs the same question twice:
+This puts Emma, Alex and Tom in one small shared graph and runs the same question twice:
 with the filter, and with it forgotten.
 
     uv run python steps/4b_shared_leak.py
@@ -14,7 +14,7 @@ db = admin_db()
 if SHARED in db.list_graphs():
     db.select_graph(SHARED).delete()
 g = db.select_graph(SHARED)
-for cid in (1, 3, 4):  # Alice, Alex, Tom
+for cid in (1, 3, 4):  # Emma, Alex, Tom
     p = customer_params(customer(cid), now_ms())
     g.query("""CREATE (c:Person {id:$cid, name:$name})
                WITH c UNWIND $orders AS o

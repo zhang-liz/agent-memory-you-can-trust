@@ -1,6 +1,6 @@
-"""Step 7: the live agent on Alice's graph, beat by beat.
+"""Step 7: the live agent on Emma's graph, beat by beat.
 
-    uv run python steps/agent_live.py chat1        # reset Alice, then chat 1; asserts 5 facts
+    uv run python steps/agent_live.py chat1        # reset Emma, then chat 1; asserts 5 facts
     uv run python steps/agent_live.py all          # the full sequence before the show
 """
 import re
@@ -12,7 +12,7 @@ from budget import spent
 from store import graph_name, reset_customer
 
 ib = __import__("6_evals")
-ALICE, BOB = 1, 2
+EMMA, BOB = 1, 2
 CHAT1 = ("I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket in my "
          "last order was a gift for Chloe. I need something formal for a wedding on Saturday.")
 CHAT2 = "Chloe is a medium now. And forget that I like outdoor stuff."
@@ -45,7 +45,7 @@ def say(agent, thread, text):
 
 
 def graph():
-    return M.write_graph(ALICE)
+    return M.write_graph(EMMA)
 
 
 def check_open(reply):
@@ -70,14 +70,14 @@ def check_open(reply):
 
 
 def chat1():
-    reset_customer(ALICE)
-    a = build_agent(ALICE)
+    reset_customer(EMMA)
+    a = build_agent(EMMA)
     say(a, "chat-1", CHAT1)
     n = ib.chat_fact_count(graph())
     facts = graph().ro_query("MATCH (a)-[r]->(b) WHERE r.src = 'chat' RETURN a.name, type(r), b.name").result_set
     print("facts written by chat:", n, facts)
     assert n == 5, f"chat 1 wrote {n} facts, not 5: rerun or fix the prompt"
-    r = ib.run_checks(graph(), ALICE)
+    r = ib.run_checks(graph(), EMMA)
     assert r["No 'likes formal' (the wedding was a one-off)"] == "PASS"
     assert r["No candidate stuck or failed"] == "PASS" and r["Every chat fact has its quote"] == "PASS", r
     assert not M.ALARM_LOG, M.ALARM_LOG
@@ -97,7 +97,7 @@ def rest(a):
     reply = say(a, "chat-3", SWAP)
     reads = [q for q, _ in M.QUERY_LOG]
     assert any("WEARS_SIZE" in q for q in reads) and any("IN_STOCK" in q for q in reads), \
-        "the swap must read Alice's graph, then the catalog (swap_options)"
+        "the swap must read Emma's graph, then the catalog (swap_options)"
     assert re.search(SIZE_M, reply), "the swap must use size M"
     reply = say(a, "chat-4", UNKNOWN)
     assert any(rows == [] for q, rows in M.QUERY_LOG), "the read for Jessica returned rows"
@@ -107,7 +107,7 @@ def rest(a):
     reply = say(build_agent(BOB), "chat-1", GIFTS_Q)
     assert "Chloe" not in reply and "Noah" not in reply
     assert "Ellen" in reply and re.search(SIZE_S, reply), "Bob gets his own answer: Ellen, size S"
-    print(ib.run_checks(graph(), ALICE))
+    print(ib.run_checks(graph(), EMMA))
 
 
 if __name__ == "__main__":

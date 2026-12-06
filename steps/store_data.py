@@ -2,7 +2,7 @@
 
 Everything is fixed by a seed, so two runs give the same data.
 Dates are stored as "days ago"; the loader turns them into epoch ms at load time,
-so Alice's return window is open on any day you run the demo.
+so Emma's return window is open on any day you run the demo.
 """
 import functools
 import random
@@ -52,7 +52,7 @@ def _item(iid, name, size, returned_days_ago=None, gift_for=None):
             "returned_days_ago": returned_days_ago, "gift_for": gift_for}
 
 
-def alice():
+def emma():
     """Customer 1. Three beats depend on this seed (build plan, section 2).
 
     - The Denim Jacket in S, bought 6 days ago (inside the 30-day window), NOT marked as a gift:
@@ -60,10 +60,10 @@ def alice():
     - Two returned gifts marked at checkout: a Wool Scarf for Chloe, a Canvas Overshirt for Noah.
     - Noah is a friend from earlier memory (src 'seed') with a current size. Chloe's size
       comes only from the chats, so the open question reads her ended S and her current M.
-    - No size for Alice herself, so "I wear a medium" in chat 1 is an add.
+    - No size for Emma herself, so "I wear a medium" in chat 1 is an add.
     """
     return {
-        "id": 1, "name": "Alice",
+        "id": 1, "name": "Emma",
         "orders": [
             {"id": "o1001", "days_ago": 6, "items": [_item("i1", "Denim Jacket", "S")]},
             {"id": "o0907", "days_ago": 61, "items": [
@@ -117,7 +117,7 @@ def tom():
     }
 
 
-HAND_MADE = {1: alice, 2: bob, 3: alex, 4: tom}
+HAND_MADE = {1: emma, 2: bob, 3: alex, 4: tom}
 
 
 # ---------------------------------------------------------------- generated customers

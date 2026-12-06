@@ -17,10 +17,10 @@ uv run verify.py              # checks the setup and loads the demo data
 Then run the beats from the webinar, one at a time:
 
 ```bash
-uv run python stage.py prep       # reset Alice, chat 1 (5 facts), the restart thread
+uv run python stage.py prep       # reset Emma, chat 1 (5 facts), the restart thread
 uv run python stage.py restart    # a new process reads the chat back
 uv run python stage.py chat2      # update and delete: old facts get an end date
-uv run python stage.py swap       # two reads: Alice's graph, then the catalog
+uv run python stage.py swap       # two reads: Emma's graph, then the catalog
 uv run python stage.py unknown    # a read with no rows: "I don't know"
 uv run python stage.py bob        # Bob's returned gifts: his graph, his answer
 uv run python stage.py open       # Chloe's size now and before: the model writes the Cypher

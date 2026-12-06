@@ -17,14 +17,14 @@ from pydantic import ValidationError  # noqa: E402
 
 import memory as M  # noqa: E402
 from store import ADMIN, admin_db, graph_name, load_customer  # noqa: E402
-from store_data import alice  # noqa: E402
+from store_data import emma  # noqa: E402
 
 TEST_ID = 999_999
 db = admin_db()
 name = graph_name(TEST_ID)
 if name in db.list_graphs():
     db.select_graph(name).delete()
-load_customer(db, {**alice(), "id": TEST_ID})
+load_customer(db, {**emma(), "id": TEST_ID})
 g = db.select_graph(name)
 q = lambda s, p=None: g.query(s, p or {}).result_set  # noqa: E731
 t = iter(range(M.now_ms(), M.now_ms() + 10**9, 1_000))  # strictly rising times, after the seed

@@ -1,6 +1,6 @@
 """Step 11: behavior evals. Does the agent use its memory right? Calls the model (about $0.05).
 
-Setup once: reset Alice, then chats 1 and 2 (5 facts, then one update and one delete).
+Setup once: reset Emma, then chats 1 and 2 (5 facts, then one update and one delete).
 Each case is a new chat. Writes are checked by graph state, replies by string checks.
 With LANGSMITH_API_KEY set, the run is stored as a LangSmith experiment (dataset made only
 if missing). Without it, it runs here and prints PASS or FAIL.
@@ -57,7 +57,7 @@ def check(run, example):
 
 if __name__ == "__main__":
     import sys
-    on_stage = "--no-setup" in sys.argv  # on stage, chats 1 and 2 already ran; keep Alice's graph
+    on_stage = "--no-setup" in sys.argv  # on stage, chats 1 and 2 already ran; keep Emma's graph
     if not on_stage:
         setup()
     if os.getenv("LANGSMITH_API_KEY"):
