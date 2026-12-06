@@ -5,6 +5,7 @@ description = "Long-term agent memory you can trust, on FalkorDB. Webinar compan
 authors = [
     { name = "Liz Zhang", email = "hello.liz.zhang@gmail.com" }
 ]
+license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
     "langchain==1.4.9",

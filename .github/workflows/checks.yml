@@ -1,0 +1,29 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  no-model:
+    # The setup check and the tool tests. No step here calls a model.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OPENAI_API_KEY: ci-placeholder-no-model-calls
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Settings
+        run: cp .env.example .env
+      - name: Start FalkorDB
+        run: |
+          docker compose up -d
+          for i in $(seq 1 30); do docker exec agent-memory-falkordb redis-cli ping 2>&1 | grep -qE "PONG|NOAUTH" && break; sleep 2; done
+      - run: uv sync --locked
+      - run: uv run verify.py
+      - run: uv run python tests/test_tools.py

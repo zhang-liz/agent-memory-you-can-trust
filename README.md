@@ -1,5 +1,7 @@
 # Long-term agent memory you can trust, on FalkorDB
 
+[![checks](https://github.com/zhang-liz/agent-memory-you-can-trust/actions/workflows/checks.yml/badge.svg)](https://github.com/zhang-liz/agent-memory-you-can-trust/actions/workflows/checks.yml)
+
 The code from the webinar "How to Build Long-Term Agent Memory You Can Trust". A store assistant
 remembers each customer across chats: sizes, family, which order was a gift for whom, and the
 styles they like. One FalkorDB graph per customer, one shared catalog graph.
@@ -94,3 +96,9 @@ the same passwords in `.env`, start with `ACL_FILE=users.cloud.acl docker compos
 allow only your own IP on ports 6379 and 3000.
 
 Build notes and checked facts: `PROTOTYPE_NOTES.md`.
+
+## Contributing and license
+
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report security problems privately ([SECURITY.md](SECURITY.md)).
+MIT license ([LICENSE](LICENSE)).
