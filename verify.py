@@ -34,7 +34,7 @@ def check(name, fn, fix):
 
 def pins():
     want = {"langchain": "1.4.9", "langgraph": "1.2.20", "langchain-falkordb": "0.2.0",
-            "langchain-openai": "1.7.4", "falkordb": "1.8.1"}
+            "langchain-openai": "1.7.4", "falkordb": "1.8.2"}
     bad = {k: md.version(k) for k in want if md.version(k) != want[k]}
     assert not bad, f"unexpected versions {bad}"
 

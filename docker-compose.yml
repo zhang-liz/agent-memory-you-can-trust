@@ -1,8 +1,8 @@
-# FalkorDB 6.0.4 with two logins (users.acl) and a named volume, so data survives a restart.
+# FalkorDB 6.2.1 (the Redis build) with two logins (users.acl) and a named volume, so data survives a restart.
 # Local passwords only. For any server you can reach from outside, see README "Cloud machine".
 services:
   falkordb:
-    image: falkordb/falkordb:6.0.4
+    image: falkordb/falkordb:6.2.1-redis
     container_name: agent-memory-falkordb
     ports: ["6379:6379", "3000:3000"]
     environment:

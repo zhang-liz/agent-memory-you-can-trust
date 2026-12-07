@@ -14,7 +14,7 @@ OpenAI key for the live steps only. The setup check and the tests need no key.
 ```bash
 git clone https://github.com/zhang-liz/agent-memory-you-can-trust && cd agent-memory-you-can-trust
 cp .env.example .env          # set OPENAI_API_KEY for the live steps
-docker compose up -d          # FalkorDB 6.0.4 with two logins (users.acl)
+docker compose up -d          # FalkorDB 6.2.1 with two logins (users.acl)
 uv sync
 uv run verify.py              # checks the setup and loads the demo data
 ```
@@ -113,7 +113,7 @@ customer. For notes and preferences, the Store is a fine choice.
 |---|---|
 | `NOAUTH` or `WRONGPASS` | `.env` passwords must match `users.acl`; then `docker compose up -d --force-recreate` |
 | `no permissions to run the 'info' command` | The reader line in `users.acl` needs `+info` |
-| `Unknown function 'datetime'` | FalkorDB 6.0.4 has no `datetime()`. The demo stores epoch ms from Python |
+| `Unknown function 'datetime'` | FalkorDB 6.2.1 has no `datetime()`. The demo stores epoch ms from Python |
 | Port 6379 in use | Stop the other Redis or FalkorDB container, or change the port in `docker-compose.yml` and `.env` |
 | `hard stop: ... spent` | The $5 ledger is used up. Delete `.ledger.json` only if you mean to spend more |
 

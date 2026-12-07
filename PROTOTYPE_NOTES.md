@@ -2,6 +2,9 @@
 
 Facts checked while building the store demo. Versions: FalkorDB 6.0.4, langchain 1.4.9,
 langgraph 1.2.20, langchain-falkordb 0.2.0, falkordb-py 1.8.1, Python 3.12.
+Since 2026-12-07 the demo runs FalkorDB 6.2.1 (image `6.2.1-redis`) and falkordb-py 1.8.2; the notes below
+were checked on 6.0.4. Checked again on 6.2.1: still no `datetime()`; `MATCH (p:Person {name: c.person})`
+now matches.
 
 A real bug from the first prototype, kept for Part 3: saving the same fact twice with `CREATE`
 in place of `MERGE` made a duplicate edge (`steps/6_evals.py` brings it back on purpose).
