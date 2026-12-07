@@ -91,8 +91,9 @@ assert "FAIL  No duplicate current edges" in runs[1] and runs[1].count("PASS  ")
 assert runs[2].count("PASS  ") == 4 and "FAIL" not in runs[2], runs[2]
 
 # what the graph adds: the code views
-login = cell('src("steps/agent.py", "def build_agent", n=4)')
+login = cell('src("steps/agent.py", "def build_agent", n=6)')
 assert "def build_agent(customer_id: int):" in login and "graph_name(customer_id)" in login, login
+assert "database=graph" in login and "import" not in login, "the view ends on the chat saver line"
 assert "def do_ask_memory(" in cell("src(M.do_ask_memory)")
 rule = cell('login_rule("reader")').strip()
 assert rule.startswith("user reader on") and "+graph.ro_query" in rule and "-@all" in rule and ">" not in rule, rule
@@ -108,8 +109,13 @@ assert "skipped" in cell("behavior()")
 
 # nothing on screen that the webinar keeps off screen
 # (the word "Call" alone is fine: the save tool's own docstring says "Call it directly")
-bad = re.findall(r"\b\d+(?:\.\d+)?\s?ms\b|latency|\b\d[\d,.]*\s+(?:tokens?|calls?)\b|\$\d|langchain|langsmith|langgraph|Traceback",
-                 everything, re.I)
+OFF_SCREEN = (r"\b\d+(?:\.\d+)?[ ]?(?-i:ms|s|sec|secs|seconds?)\b|latency|\b\d[\d,.]*\s+(?:\w+[ _])?(?:tokens?|calls?)\b"
+              r"|\$\d|\bUSD\b|langchain|langsmith|langgraph|Traceback")
+for must_fail in ("took 2.1 s", "3 seconds", "12 ms", "0.05 USD", "$0.05", "1200 input_tokens", "5 model calls", "LangGraph"):
+    assert re.search(OFF_SCREEN, must_fail, re.I), must_fail
+for must_pass in ("Call it directly", "WEARS_SIZE  S", "S     False    Dec 06", "staged 5 · promoted 5", "chat-1"):
+    assert not re.search(OFF_SCREEN, must_pass, re.I), must_pass
+bad = re.findall(OFF_SCREEN, everything, re.I)
 assert not bad, bad
 assert not re.search(r"\b1[5-9]\d{11}\b", everything), "a raw epoch time is on screen"
 print(f"OK: {len(code)} code cells ran with no model; the output is as the webinar shows it")

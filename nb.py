@@ -10,6 +10,7 @@ the same checks and the same write path, so every later cell still has real stat
 import ast
 import datetime as dt
 import inspect
+import logging
 import os
 import pathlib
 import re
@@ -23,6 +24,8 @@ import memory as M  # noqa: E402
 from store import ADMIN, HOST, PORT, graph_name, reset_customer  # noqa: E402
 
 ev = __import__("6_evals")
+logging.getLogger("memory").addHandler(logging.NullHandler())  # the report prints the ALARM line; no red log text
+logging.getLogger("memory").propagate = False
 
 __all__ = ["M", "ev", "EMMA", "BOB", "emma", "CHAT1", "CHAT2", "SWAP", "OPEN_Q", "GIFTS_Q", "UNKNOWN",
            "fresh", "show", "out", "src", "login_rule", "say", "restart", "promote_now", "checks", "behavior", "recover"]
@@ -151,9 +154,11 @@ def restart():
     msgs = tup.checkpoint["channel_values"].get("messages", []) if tup else []
     msgs = [m for m in msgs if m.type in ("human", "ai") and m.content]
     if not msgs:
-        print("No stored chat yet. Before the show, run:  uv run python stage.py prep   (it needs a model key)")
+        print("No stored chat yet. First run:  uv run python stage.py prep   (it needs a model key)")
     for m in msgs:
-        print(f"{'Emma' if m.type == 'human' else 'agent'}: {M._text(m.content)}")
+        text = EPOCH_MS.sub(lambda x: _date(x.group()), M._text(m.content))
+        who = "Emma:" if m.type == "human" else "Agent:"
+        print("\n".join(_wrap(who if i == 0 else "", line) for i, line in enumerate(text.splitlines() or [""])))
 
 
 # What the agent saves from chat 1 and chat 2, for runs with no model. The quotes are Emma's words.
@@ -227,8 +232,9 @@ def say(customer_id, thread, text):
         try:
             from agent import build_agent, chat
             reply = chat(build_agent(customer_id), thread, text)
-        except Exception as e:  # noqa: BLE001 - on stage: one plain line, no traceback
-            print(f"\nThe model call did not finish ({type(e).__name__}). Show the saved run, then run recover().")
+        except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001 - on stage: one plain line, no traceback
+            fix = f' Then run recover("{thread}").' if customer_id == EMMA and thread in SCRIPT else ""
+            print(f"\nThe model call did not finish ({type(e).__name__}). Show the saved run.{fix}")
             return
         reply = EPOCH_MS.sub(lambda m: _date(m.group()), M._text(reply))
         print("\n".join(_wrap("Agent:" if i == 0 else "", line) for i, line in enumerate(reply.splitlines() or [""])) + "\n")
@@ -256,6 +262,9 @@ def behavior():
         try:
             reply = M._text(chat(build_agent(EMMA), f"eval-{stamp}-{i}", message))
             passed = ok(reply, before, ev.chat_fact_count(emma))
+        except KeyboardInterrupt:
+            print("stopped")
+            return
         except Exception:  # noqa: BLE001
             passed = False
         print(f"{'PASS' if passed else 'FAIL'}  {name}")
