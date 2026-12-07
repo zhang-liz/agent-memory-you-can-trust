@@ -1,0 +1,89 @@
+"""The agent's stand-in when no model can be called (no key, or NB_NO_MODEL=1 in the tests).
+
+For Emma's chat 1 and chat 2 a scripted model makes the same tool calls a real run makes. The tools,
+the checks before a save, the stored chat and the write after the turn are the real ones, so every
+later step has real state to read. For chat 3 (the swap) it calls the real swap_options tool, so the
+reads are real. Any other chat is skipped with one plain line.
+
+    uv run python steps/replay.py chat-1     # put Emma's graph where it is after chat 1
+    uv run python steps/replay.py chat-2     # ... after chat 2 (the stage backup if a model cell fails)
+"""
+import sys
+
+import memory as M
+from store import ADMIN, HOST, PORT, graph_name, reset_customer
+
+EMMA = 1
+
+
+def script():
+    """What the agent saves from chat 1 and chat 2. The quotes are Emma's words."""
+    from agent_live import CHAT1, CHAT2, SWAP
+    return {
+        "chat-1": (CHAT1, [("save_size", {"person": "me", "size": "M", "quote": "I wear a medium"}),
+                           ("like_style", {"style": "outdoor", "quote": "I like outdoor stuff"}),
+                           ("save_family", {"name": "Chloe", "role": "sister", "quote": "My sister Chloe"}),
+                           ("save_size", {"person": "Chloe", "size": "S", "quote": "Chloe wears a small"}),
+                           ("mark_gift", {"item": "denim jacket", "person": "Chloe",
+                                          "quote": "The denim jacket in my last order was a gift for Chloe"})]),
+        "chat-2": (CHAT2, [("save_size", {"person": "Chloe", "size": "M", "quote": "Chloe is a medium now"}),
+                           ("forget_style", {"style": "outdoor", "quote": "forget that I like outdoor stuff"})]),
+        "chat-3": (SWAP, [("swap_options", {"item": "denim jacket"})]),
+    }
+
+
+def replay(thread):
+    """One chat turn for Emma with a scripted model in place of the real one."""
+    from langchain.agents import create_agent
+    from langchain_core.language_models import FakeListChatModel
+    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+    from langchain_core.messages import AIMessage
+    from langchain_falkordb.checkpoint import FalkorDBSaver
+
+    class Scripted(GenericFakeChatModel):
+        def bind_tools(self, tools, **kw):
+            return self
+
+    text, calls = script()[thread]
+    turns = [AIMessage("", tool_calls=[{"name": name, "id": f"call-{i}", "args": args}])
+             for i, (name, args) in enumerate(calls)] + [AIMessage("(scripted reply)")]
+    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(EMMA), **ADMIN)
+    writes, reads = M.make_tools(EMMA, FakeListChatModel(responses=["x"]))
+    agent = create_agent(Scripted(messages=iter(turns)), tools=writes + reads, checkpointer=saver,
+                         middleware=[M.promote_after_turn(EMMA, saver)])
+    agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread}})
+
+
+class ScriptedAgent:
+    """What build_agent() returns when no model can be called."""
+
+    def __init__(self, customer_id):
+        self.customer_id = customer_id
+
+    def chat(self, thread, text):
+        s = script()
+        if self.customer_id == EMMA and thread in s and text == s[thread][0]:
+            replay(thread)
+            if thread == "chat-3":
+                return "(no model key: a scripted model called the swap tool for this chat; its reads are real)"
+            return ("(no model key: a scripted model made the saves for this chat, through the same tools "
+                    "and the same write path)")
+        return "(skipped: this cell needs a model key)"
+
+
+def recover(to="chat-2"):
+    """Put Emma's graph where it is after chat 1 ("chat-1") or after chat 2 ("chat-2"). No model."""
+    assert to in ("chat-1", "chat-2"), f"chat-1 or chat-2, not {to!r}"
+    reset_customer(EMMA)
+    M.save(M.write_graph(EMMA), kind="like", person="me", value="casual",  # the notebook's "Save a fact" cell
+           quote="I like casual stuff", thread="setup")
+    replay("chat-1")
+    if to == "chat-2":
+        replay("chat-2")
+    for log in (M.QUERY_LOG, M.ASK_LOG, M.PROMOTE_LOG, M.ALARM_LOG):
+        log.clear()
+    print(f"Emma's graph is as it is after {to}.")
+
+
+if __name__ == "__main__":
+    recover(sys.argv[1] if len(sys.argv) > 1 else "chat-2")

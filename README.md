@@ -29,9 +29,10 @@ The notebook runs with no key. Cells marked **model** call the model when `.env`
 key, chat 1 and chat 2 make their saves with a scripted model, through the same tools and the same
 write path, and the other model cells say "skipped".
 
-The notebook has three parts: set up FalkorDB (connect, one graph per customer, the data model, the
-store's data, the read-only login), connect the agent (the memory tools and the agent that uses them),
-and use the memory (chats that write facts, and chats that read them).
+The notebook has three parts: set up FalkorDB (connect, one graph per customer, the store's data,
+the data model, the read-only login), connect the agent (save a fact, read it back, then wire memory
+into the agent), and use the memory (chats that write facts, and chats that read them). A short last
+section links to the FalkorDB guides for Graphiti, Mem0 and Cognee.
 
 Or run the same beats in the terminal:
 
@@ -56,7 +57,8 @@ customer, one promote per customer at a time, and picks up what other chats left
 
 | File | What it shows |
 |---|---|
-| `webinar.ipynb`, `nb.py` | The live notebook from the webinar, and the helpers that keep its cells short |
+| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then calls to `steps/memory.py` and `steps/agent.py` |
+| `steps/replay.py` | The agent's stand-in when there is no model key: a scripted model makes chat 1 and chat 2's saves through the real tools and write path. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
 | `steps/agent.py` | `create_agent` with `FalkorDBSaver`, middleware, and `build_agent(customer_id)`: the login picks the graph, the model never sees it |
 | `steps/memory.py` | The write tools stage a candidate after a check at the door; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |

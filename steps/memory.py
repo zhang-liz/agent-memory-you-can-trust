@@ -194,6 +194,12 @@ def ro(g, cypher, params=None):
     return rows
 
 
+def reads():
+    """The reads of the last turn, for a notebook or a log: [(cypher, rows), ...]. A model-written
+    query that was sent back for its one retry is left out; the retry is the next entry."""
+    return [(q, rows) for q, rows in QUERY_LOG if not q.startswith("// refused")]
+
+
 def profile_text(rg):
     """Name, own size, and the known people with roles. Names and roles only: sizes and gifts need a read."""
     name, size, people = rg.ro_query(
