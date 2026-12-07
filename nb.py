@@ -25,7 +25,7 @@ from store import ADMIN, HOST, PORT, graph_name, reset_customer  # noqa: E402
 ev = __import__("6_evals")
 
 __all__ = ["M", "ev", "EMMA", "BOB", "emma", "CHAT1", "CHAT2", "SWAP", "OPEN_Q", "GIFTS_Q", "UNKNOWN",
-           "fresh", "show", "out", "src", "say", "restart", "promote_now", "checks", "behavior", "recover"]
+           "fresh", "show", "out", "src", "login_rule", "say", "restart", "promote_now", "checks", "behavior", "recover"]
 
 
 def _lines():
@@ -120,6 +120,12 @@ def src(what, start=None, n=None):
     except ImportError:
         pass
     print(text)
+
+
+def login_rule(name):
+    """One login's line from users.acl, with the password left out."""
+    line = next(x for x in (ROOT / "users.acl").read_text().splitlines() if x.startswith(f"user {name} "))
+    print(" ".join(f for f in line.split() if not f.startswith((">", "#"))))
 
 
 def _report():

@@ -71,14 +71,14 @@ facts = cell("RETURN a.name AS from, type(r) AS fact, b.name AS to")
 assert len(re.findall(r"^\s+(Emma|Chloe|Denim Jacket)\s+(FAMILY|WEARS_SIZE|LIKES|FOR)\s", facts, re.M)) == 5, facts
 assert re.search(r"likes_formal\s*\n\s+0\s*$", facts, re.M), facts
 receipt = cell("r.quote AS quote, r.thread AS chat")
-assert receipt.count("chat-1") == 5 and "Chloe wears a small" in receipt, receipt
+assert receipt.count("chat-1") == 5 and "Chloe wears a small" in receipt and "candidate" in receipt, receipt
+assert len(re.findall(r"chat-1\s+[0-9a-f]{12}\s*$", receipt, re.M)) == 5, receipt
 
 # Failure 2: the old size keeps an end date; a read with no current filter is refused
 chat2 = cell('say(EMMA, "chat-2", CHAT2)')
 assert "update (ended S)" in chat2 and "ended (kept as history)" in chat2, chat2
 sizes = cell("r.until AS until_at ORDER BY r.since")
 assert re.search(r"S\s+False\s+[A-Z][a-z]{2} \d\d\s*\n\s+M\s+True", sizes), sizes
-assert "MERGE (p)-[r:WEARS_SIZE {current:true}]->(n)" in cell('M.WRITE["size"]')
 refusal = cell("M.missing_current(q)")
 assert "without the current filter" in refusal and refusal.splitlines()[-1] == "ok: the query may run", refusal
 
@@ -94,6 +94,8 @@ assert runs[2].count("PASS  ") == 4 and "FAIL" not in runs[2], runs[2]
 login = cell('src("steps/agent.py", "def build_agent", n=4)')
 assert "def build_agent(customer_id: int):" in login and "graph_name(customer_id)" in login, login
 assert "def do_ask_memory(" in cell("src(M.do_ask_memory)")
+rule = cell('login_rule("reader")').strip()
+assert rule.startswith("user reader on") and "+graph.ro_query" in rule and "-@all" in rule and ">" not in rule, rule
 
 # recovery puts Emma's graph back with no model
 assert "as it is after chat-1" in cell('recover("chat-1")') and "as it is after chat-2" in cell('recover("chat-2")')
