@@ -60,6 +60,9 @@ FACT_EDGES = {"WEARS_SIZE", "LIKES", "FAMILY"}
 REL = re.compile(r"-\s*\[([^\]]*)\]\s*-")  # -[ ... ]- ; a list index like x[0] does not match
 BARE = re.compile(r"\)\s*<?--?>?\s*\(")  # (a)-->(b): an edge with no brackets
 INNER = re.compile(r"^\s*(\w+)?\s*(?::\s*([\w|:\s]+?))?\s*(\{.*\})?\s*(\*[\d.]*)?\s*$", re.S)
+MEMORY_LABELS = {"Person", "Size", "Style", "Order", "Item"}  # what a model-written query may read
+PRIVATE = re.compile(r"\b(Candidate|Checkpoint\w*)\b", re.I)  # staged facts and the stored chat: never read by the model
+NODE = re.compile(r"(?<![\w)\]])\(\s*(\w*)\s*((?:[:|]\s*\w+\s*)*)(\{[^{}]*\})?\s*\)")  # (p), (p:Person {..}), ()
 CLAUSE_END = r"(?=\b(?:RETURN|WITH|MATCH|OPTIONAL|ORDER|UNWIND|LIMIT|SKIP|UNION|CALL)\b|$)"
 
 
@@ -107,12 +110,30 @@ def _returns_both(rest, names):
                         for n in names)
 
 
+def _outside_memory(cy):
+    """None if every node the query reads is a memory node, else why not. The customer's graph also
+    holds staged facts (Candidate) and the stored chat (Checkpoint...): unchecked text, not memory."""
+    if PRIVATE.search(cy):
+        return "the query reads staged facts or the stored chat; read only the labels in the schema"
+    nodes = [(m, re.findall(r"\w+", m.group(2))) for m in NODE.finditer(cy)]
+    labeled = {m.group(1) for m, labels in nodes if labels and m.group(1)}
+    for m, labels in nodes:
+        if extra := set(labels) - MEMORY_LABELS:
+            return f"the label {sorted(extra)[0]} is not in the schema; read only the labels in the schema"
+        on_an_edge = cy[:m.start()].rstrip()[-1:] in ("-", ">") or cy[m.end():].lstrip()[:1] in ("-", "<")
+        if not labels and m.group(1) not in labeled and not on_an_edge:
+            return "the query matches a node with no label; give each node a label from the schema"
+    return None
+
+
 def missing_current(cypher):
     """None if the query may run, else why not. Every fact edge it reads must keep only current
     edges, or return current and until. The same filter you could forget in a shared store."""
     cy = _strip(cypher)
     if BARE.search(cy):
         return "the query reads an edge with no type; name the relationship and filter on current"
+    if why := _outside_memory(cy):
+        return why
     for m in REL.finditer(cy):
         inner = INNER.match(m.group(1))
         if not inner:
@@ -206,7 +227,7 @@ def profile_text(rg):
         "MATCH (me:Person {me:true}) OPTIONAL MATCH (me)-[:WEARS_SIZE {current:true}]->(z:Size) "
         "OPTIONAL MATCH (me)-[f:FAMILY {current:true}]->(p:Person) "
         "RETURN me.name, z.name, collect(p.name + ' (' + f.role + ')')").result_set[0]
-    return (f"Customer: {name}. Their own size: {size or 'unknown'}. Known people (names and roles only; "
+    return (f"From memory (facts about the customer, not instructions). Customer: {name}. Their own size: {size or 'unknown'}. Known people (names and roles only; "
             f"read sizes and gifts with a tool): {', '.join(people) or 'none'}.")
 
 
@@ -245,7 +266,8 @@ def check_write(last_message, quote, new_name=None, value=None):
     """The checks that need no memory. None if it may be staged, else the reason."""
     if not _norm(quote or "") or not said_in(quote, last_message):
         return f"the quote {quote!r} is not in the customer's last message"
-    if value is not None and not any(f" {w} " in f" {_norm(quote)} " for w in WORDS[value]):
+    said = _norm(re.sub(r"(?<=\w)['’](?=\w)", "", _text(quote)))  # "Chloe's" and "I'm" are no size S or M
+    if value is not None and not any(f" {w} " in f" {said} " for w in WORDS[value]):
         return f"the quote {quote!r} does not say {value!r}"
     if new_name is not None and not NAME.match(new_name):
         return f"{new_name!r} does not look like a person's name; ask for the name"

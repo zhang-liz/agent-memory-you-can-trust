@@ -203,6 +203,12 @@ try:
     assert M.check_write(CHAT2, "Chloe is a medium now", value="M") is None
     assert M.check_write(last, "My sister Chloe", value="sister") is None
     assert "does not say 'L'" in M.check_write(last, "Chloe wears a small", value="L")
+    # the s in "Chloe's" and the m in "I'm" are not sizes
+    assert "does not say 'S'" in M.check_write("Chloe's a large now", "Chloe's", value="S")
+    assert "does not say 'M'" in M.check_write("I'm looking for a gift", "I'm", value="M")
+    assert "does not say 'M'" in M.check_write("I’m looking for a gift", "I’m", value="M")
+    assert M.check_write("I'm an M now", "I'm an M", value="M") is None
+    assert M.check_write("Chloe's a small", "Chloe's a small", value="S") is None
 
     # T13 provenance: every chat fact has its quote, chat and candidate
     assert q("MATCH ()-[r]->() WHERE r.src = 'chat' AND (r.quote IS NULL OR r.thread IS NULL OR r.cand IS NULL) "
@@ -245,6 +251,18 @@ try:
                    ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WITH r.current AS cur, z WHERE cur RETURN z.name", True),
                    ("MATCH (p {name:'Chloe'})-[r:WEARS_SIZE]->(z) WITH r.current AS cur, z WHERE NOT cur RETURN z.name",
                     False)]:
+        assert (M.missing_current(cy) is None) == ok, cy
+    # the guard also keeps a model-written query off staged facts and the stored chat
+    for cy, ok in [("MATCH (c:Candidate) RETURN c.value, c.quote", False),
+                   ("MATCH (n) RETURN n", False),
+                   ("MATCH (n) WHERE n:Candidate RETURN n.quote", False),
+                   ("MATCH (x:Checkpoint) RETURN x", False),
+                   ("MATCH (n {status:'rejected'}) RETURN n.value", False),
+                   ("MATCH (p:Person), (n) RETURN p.name, n", False),
+                   ("MATCH (p:Product) RETURN p.name", False),
+                   ("MATCH (p:Person) RETURN count(p) AS people", True),
+                   ("MATCH (me:Person {me:true}) MATCH (me)-[:PLACED]->(o) RETURN count(o) AS orders", True),
+                   ("MATCH (i:Item) WHERE i.returned_at IS NULL RETURN collect(i.name) AS kept", True)]:
         assert (M.missing_current(cy) is None) == ok, cy
     examples = [ln[len("Cypher: "):].replace("{{", "{").replace("}}", "}")
                 for ln in M.CYPHER_PROMPT.template.splitlines() if ln.startswith("Cypher: ")]

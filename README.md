@@ -87,6 +87,14 @@ Five things carry over to any agent, whatever it sells:
 | One graph per customer: the app picks the name from the login, the model never sees it | `graph_name` in `steps/store.py`, `build_agent` in `steps/agent.py` |
 | Exact tests on the graph's state: each check is a Cypher count, 0 is a pass | `CHECKS` in `steps/6_evals.py` |
 
+What this demo leaves out, and you need before production:
+
+- A way for the customer to see what is remembered, to correct it, and to turn memory off.
+- An expiry rule for old facts, staged facts and stored chats. Here nothing expires.
+- A filter for sensitive data. Quotes and chats are stored word for word.
+- The checks before a save prove that the words were said. What the words mean is still the model's call ("I don't like formal" has the word "formal" in it).
+- `since` and `until` are the times the customer told us. If you also need the time a fact became true in the world, add a second pair of dates.
+
 ## Why a graph and not the LangGraph Store?
 
 We tested it (`experiments/`). Same chats, same order data, a Store with an embedding index and
@@ -114,6 +122,12 @@ customer. For notes and preferences, the Store is a fine choice.
 For a server you can reach from outside: write a `users.cloud.acl` with your own passwords, set
 the same passwords in `.env`, start with `ACL_FILE=users.cloud.acl docker compose up -d`, and
 allow only your own IP on ports 6379 and 3000.
+
+The FalkorDB docs add these for production:
+
+- Make an admin user and an app user of your own, then turn the `default` user off (`ACL SETUSER default off`). Keep password hashes in the ACL file, and `chmod 600` it.
+- Set `TIMEOUT_MAX`, `TIMEOUT_DEFAULT` and `QUERY_MEM_CAPACITY` (in `FALKORDB_ARGS`) to cap any query, and most of all a query that a model wrote. The demo passes a 1 second timeout with each model-written query.
+- Add `--appendonly yes --appendfsync everysec` to `REDIS_ARGS`, so a crash keeps the last writes. On a database that already has data, turn it on with `CONFIG SET appendonly yes` first: a restart with the flag and no append file starts empty.
 
 Build notes and checked facts: `PROTOTYPE_NOTES.md`.
 
