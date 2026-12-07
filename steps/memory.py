@@ -563,7 +563,8 @@ def do_swap_options(g, cat, item, today):
     days = (today - r["ordered_at"]) // DAY_MS
     return (f"{r['item']} bought in {r['bought']}, a gift for {r['gift_for']}, who wears {r['their_size']} now. "
             f"In stock in {r['their_size']}: {stock[0]['in_stock'] if stock else 0}. "
-            f"Ordered {days} days ago; returns and swaps are open for {RETURN_DAYS} days.")
+            f"Ordered {days} days ago; returns and swaps are open for {RETURN_DAYS} days after the order: "
+            + (f"{RETURN_DAYS - days} days left." if days <= RETURN_DAYS else "the window is closed."))
 
 
 def do_ask_memory(qa, question):
