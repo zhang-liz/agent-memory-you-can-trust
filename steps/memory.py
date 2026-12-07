@@ -322,7 +322,7 @@ def door(g, last_message, kind, person, value, quote, thread, new_name=None):
 # Each write is ONE query: if it fails, nothing changes and the candidate is still staged.
 # WRITE["size"] is the plain update (end the old size, MERGE the new one) plus three promote lines:
 # the Candidate MATCH, the quote/thread/cand on the new edge, and the candidate's status.
-# Values go in as $parameters: FalkorDB 6.0.4 matched nothing for {name: c.person} in a MATCH.
+# Values go in as $parameters: FalkorDB 6.0.4 matched nothing for {name: c.person} in a MATCH (6.2.1 does match).
 PERSON = "MATCH (p:Person) WHERE ($person = 'me' AND p.me = true) OR (p.name = $person AND p.me IS NULL)"
 WRITE = {
     "size": """MATCH (c:Candidate {id:$cid, status:'staged'})
