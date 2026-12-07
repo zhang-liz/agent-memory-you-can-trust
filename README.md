@@ -19,7 +19,18 @@ uv sync
 uv run verify.py              # checks the setup and loads the demo data
 ```
 
-Then run the beats from the webinar, one at a time:
+Then open the notebook from the webinar and run the cells in order, one at a time:
+
+```bash
+uv run --group notebook jupyter lab webinar.ipynb
+```
+
+The notebook runs with no key. Cells marked **model** call the model when `.env` has a key. With no
+key, chat 1 and chat 2 make their saves with a scripted model, through the same tools and the same
+write path, and the other model cells say "skipped". For "the chat comes back after a restart",
+run `uv run python stage.py prep` first (it calls the model).
+
+Or run the same beats in the terminal:
 
 ```bash
 uv run python stage.py prep       # reset Emma, chat 1 (5 facts), the restart thread
@@ -42,6 +53,7 @@ customer, one promote per customer at a time, and picks up what other chats left
 
 | File | What it shows |
 |---|---|
+| `webinar.ipynb`, `nb.py` | The live notebook from the webinar, and the helpers that keep its cells short |
 | `steps/agent.py` | `create_agent` with `FalkorDBSaver`, middleware, and `build_agent(customer_id)`: the login picks the graph, the model never sees it |
 | `steps/memory.py` | The write tools stage a candidate after a check at the door; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |
@@ -51,11 +63,11 @@ customer, one promote per customer at a time, and picks up what other chats left
 | `steps/4b_shared_leak.py` | One shared graph, one forgotten `WHERE` (no model needed) |
 | `steps/0_naive.py` | The same assistant with no memory tools |
 | `scripts_load_all.py` | Many customer graphs: `--graphs 2000` on a laptop |
-| `tests/` | Unit checks for the tools, no model: `uv run python tests/test_tools.py`. `tests/test_stage.py` runs the stage beats and calls the model |
+| `tests/` | Unit checks for the tools, no model: `uv run python tests/test_tools.py`. `uv run --group notebook python tests/test_notebook.py` runs the notebook with no model (it resets Emma's and Bob's graphs). `tests/test_stage.py` runs the stage beats and calls the model |
 | `experiments/` | Off stage: the same chats on a key-value store, and the fair result (`RESULTS.md`) |
 
-Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py` and
-`tests/test_stage.py` call the model. `steps/budget.py` stops every run at $5 in total
+Model cost: only `0_naive.py`, `agent_live.py`, `7_behavior_evals.py`, `stage.py`,
+`tests/test_stage.py` and the notebook's model cells (when `.env` has a key) call the model. `steps/budget.py` stops every run at $5 in total
 (a ledger file, `.ledger.json`, with prices set high on purpose).
 
 ## Use this in your app

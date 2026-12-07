@@ -20,3 +20,7 @@ results_scale.json
 .pytest_cache/
 .env.*
 !.env.example
+
+# the notebook: editor checkpoints, and the rehearsal copy with outputs (the backup on stage)
+.ipynb_checkpoints/
+webinar-ran.ipynb
