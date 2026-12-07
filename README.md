@@ -27,8 +27,11 @@ uv run --group notebook jupyter lab webinar.ipynb
 
 The notebook runs with no key. Cells marked **model** call the model when `.env` has a key. With no
 key, chat 1 and chat 2 make their saves with a scripted model, through the same tools and the same
-write path, and the other model cells say "skipped". For "the chat comes back after a restart",
-run `uv run python stage.py prep` first (it calls the model).
+write path, and the other model cells say "skipped".
+
+The notebook has three parts: set up FalkorDB (connect, one graph per customer, the data model, the
+store's data, the read-only login), connect the agent (the memory tools and the agent that uses them),
+and use the memory (chats that write facts, and chats that read them).
 
 Or run the same beats in the terminal:
 

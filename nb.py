@@ -2,8 +2,9 @@
 
     from nb import *
 
-The cells call the same functions as stage.py and the tests (steps/memory.py, steps/6_evals.py).
-Cells that call a model go through say(). With no model key (or NB_NO_MODEL=1), say() skips the
+The notebook goes in three parts: set up FalkorDB, connect the agent, use the memory.
+The cells call the same functions as stage.py and the tests (steps/store.py, steps/memory.py,
+steps/6_evals.py). Cells that call a model go through say(). With no model key (or NB_NO_MODEL=1), say() skips the
 model: for chat 1 and chat 2 a scripted model makes the same tool calls, through the same tools,
 the same checks and the same write path, so every later cell still has real state to read.
 """
@@ -20,15 +21,19 @@ import textwrap
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "steps"))
 
+import falkordb  # noqa: E402
 import memory as M  # noqa: E402
-from store import ADMIN, HOST, PORT, graph_name, reset_customer  # noqa: E402
+from store import (ADMIN, CATALOG, HOST, PORT, READER, graph_name, load_catalog,  # noqa: E402
+                   reset_customer, store_json)
 
 ev = __import__("6_evals")
 logging.getLogger("memory").addHandler(logging.NullHandler())  # the report prints the ALARM line; no red log text
 logging.getLogger("memory").propagate = False
 
-__all__ = ["M", "ev", "EMMA", "BOB", "emma", "CHAT1", "CHAT2", "SWAP", "OPEN_Q", "GIFTS_Q", "UNKNOWN",
-           "fresh", "show", "out", "src", "login_rule", "say", "restart", "promote_now", "checks", "behavior", "recover"]
+__all__ = ["falkordb", "M", "ev", "HOST", "PORT", "ADMIN", "READER", "CATALOG", "SCHEMA", "EMMA", "BOB",
+           "CHAT1", "CHAT2", "SWAP", "OPEN_Q", "GIFTS_Q",
+           "graph_name", "load_catalog", "reset_customer", "store_json",
+           "fresh", "show", "out", "src", "login_rule", "tools", "say", "read_chat", "checks", "recover"]
 
 
 def _lines():
@@ -47,9 +52,10 @@ def _is_text(node):
 
 
 _L = _lines()
-CHAT1, CHAT2, SWAP, OPEN_Q, GIFTS_Q, UNKNOWN = (_L[k] for k in ("CHAT1", "CHAT2", "SWAP", "OPEN_Q", "GIFTS_Q", "UNKNOWN"))
+CHAT1, CHAT2, SWAP, OPEN_Q, GIFTS_Q = (_L[k] for k in ("CHAT1", "CHAT2", "SWAP", "OPEN_Q", "GIFTS_Q"))
 EMMA, BOB = 1, 2
 emma = M.write_graph(EMMA)
+SCHEMA = M.ReadOnlyFalkorDBGraph.SCHEMA  # the data model, as text. The model reads the same text before it writes a query.
 
 
 def no_model():
@@ -132,14 +138,36 @@ def login_rule(name):
 
 
 def _report():
-    for line in M.promote_report():
-        print("   " + line)
+    """The facts this turn kept, one line each, with the customer's words."""
+    for c, status, why in M.PROMOTE_LOG:
+        if status in ("promoted", "noop"):
+            quote = f'  "{c["quote"]}"' if status == "promoted" else ""
+            print(f"   {why:<24} {c['kind']} {c['person']} {c['value']}{quote}")
+
+
+def _fake_llm():
+    from langchain_core.language_models import FakeListChatModel
+    return FakeListChatModel(responses=["x"])
+
+
+def tools(customer_id=EMMA):
+    """The agent's memory tools for one customer, read from the real tool objects."""
+    writes, reads = M.make_tools(customer_id, _fake_llm())
+    for label, group in (("Write tools", writes), ("Read tools", reads)):
+        print(label)
+        for t in group:
+            print(f"   {t.name}({', '.join(t.args)})")
 
 
 # ---------------------------------------------------------------- state
-def _saver():
+def _saver(customer_id=EMMA):
     from langchain_falkordb.checkpoint import FalkorDBSaver
-    return FalkorDBSaver(host=HOST, port=PORT, database=graph_name(EMMA), **ADMIN)
+    return FalkorDBSaver(host=HOST, port=PORT, database=graph_name(customer_id), **ADMIN)
+
+
+def _messages(customer_id, thread):
+    tup = _saver(customer_id).get_tuple({"configurable": {"thread_id": thread}})
+    return tup.checkpoint["channel_values"].get("messages", []) if tup else []
 
 
 def fresh(customer_id=EMMA):
@@ -148,13 +176,11 @@ def fresh(customer_id=EMMA):
     print(f"{graph_name(customer_id)}: seed data only, no chats")
 
 
-def restart():
-    """Read the stored chat back from the graph. The prep command wrote it in another process."""
-    tup = _saver().get_tuple({"configurable": {"thread_id": "chat-0"}})
-    msgs = tup.checkpoint["channel_values"].get("messages", []) if tup else []
-    msgs = [m for m in msgs if m.type in ("human", "ai") and m.content]
+def read_chat(thread="chat-1"):
+    """Read a stored chat back from Emma's graph, with a new saver. The chat lives in the graph."""
+    msgs = [m for m in _messages(EMMA, thread) if m.type in ("human", "ai") and m.content]
     if not msgs:
-        print("No stored chat yet. First run:  uv run python stage.py prep   (it needs a model key)")
+        print(f"No stored chat {thread!r} yet. Run that chat's cell first.")
     for m in msgs:
         text = EPOCH_MS.sub(lambda x: _date(x.group()), M._text(m.content))
         who = "Emma:" if m.type == "human" else "Agent:"
@@ -178,7 +204,6 @@ def _replay(thread):
     """One chat turn with a scripted model in place of the real one. The tools, the checks before a
     save, the stored chat and the write after the turn are the real ones."""
     from langchain.agents import create_agent
-    from langchain_core.language_models import FakeListChatModel
     from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
     from langchain_core.messages import AIMessage
 
@@ -190,7 +215,7 @@ def _replay(thread):
     turns = [AIMessage("", tool_calls=[{"name": name, "id": f"call-{i}", "args": args}])
              for i, (name, args) in enumerate(calls)] + [AIMessage("ok")]
     saver = _saver()
-    writes, reads = M.make_tools(EMMA, FakeListChatModel(responses=["x"]))
+    writes, reads = M.make_tools(EMMA, _fake_llm())
     agent = create_agent(Scripted(messages=iter(turns)), tools=writes + reads, checkpointer=saver,
                          middleware=[M.promote_after_turn(EMMA, saver)])
     agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread}})
@@ -216,8 +241,8 @@ def _clear():
 
 # ---------------------------------------------------------------- the cells that call a model
 def say(customer_id, thread, text):
-    """One customer message in one chat. Prints the reply, each read the tools ran with its rows,
-    then what the write after the turn kept or refused."""
+    """One customer message in one chat. Prints the reply, the memory tools the agent used, each
+    read with its rows, then the facts the write after the turn kept."""
     _clear()
     print(_wrap("Customer:", text))
     if no_model():
@@ -238,50 +263,26 @@ def say(customer_id, thread, text):
             return
         reply = EPOCH_MS.sub(lambda m: _date(m.group()), M._text(reply))
         print("\n".join(_wrap("Agent:" if i == 0 else "", line) for i, line in enumerate(reply.splitlines() or [""])) + "\n")
+    used = _tools_used(customer_id, thread)
+    if used:
+        print(_wrap("Tools:", ", ".join(used)) + "\n")
     for cypher, rows in M.QUERY_LOG:
+        if cypher.startswith("// refused"):
+            continue  # the model's query was sent back for one retry; the retry is the next entry
         print("   " + cypher.replace("\n", "\n   "))
         _table(rows)
         print()
     _report()
 
 
-def behavior():
-    """Five checks on the agent's replies, each in a new chat. Five model chats: slow."""
-    if no_model():
-        print("skipped: the behavior checks need a model key")
-        return
-    try:
-        from agent import build_agent, chat
-        cases = __import__("7_behavior_evals").CASES
-    except Exception as e:  # noqa: BLE001
-        print(f"The checks did not start ({type(e).__name__}).")
-        return
-    stamp = dt.datetime.now().strftime("%H%M%S")  # a new chat for each run of this cell
-    for i, (name, message, ok) in enumerate(cases):
-        before = ev.chat_fact_count(emma)
-        try:
-            reply = M._text(chat(build_agent(EMMA), f"eval-{stamp}-{i}", message))
-            passed = ok(reply, before, ev.chat_fact_count(emma))
-        except KeyboardInterrupt:
-            print("stopped")
-            return
-        except Exception:  # noqa: BLE001
-            passed = False
-        print(f"{'PASS' if passed else 'FAIL'}  {name}")
+def _tools_used(customer_id, thread):
+    """Names of the tools the agent called in the last turn of this chat, in order."""
+    msgs = _messages(customer_id, thread)
+    last = max((i for i, m in enumerate(msgs) if m.type == "human"), default=-1)
+    return [c["name"] for m in msgs[last + 1:] if m.type == "ai" for c in (m.tool_calls or [])]
 
 
 # ---------------------------------------------------------------- the cells with no model
-def promote_now(cid):
-    """The path a queue or a cron job takes for one staged candidate: read the stored chat, check
-    the candidate again, write it or refuse it. Prints what happened."""
-    _clear()
-    try:
-        M.promote(emma, M.thread_texts(_saver()), only={cid})
-    except M.PromoteAlarm as e:
-        M.ALARM_LOG.append(str(e))
-    _report()
-
-
 def checks():
     """The four state checks from steps/6_evals.py: each one is a query that counts problems."""
     for name, result in ev.run_checks(emma, names=ev.STAGE).items():

@@ -85,5 +85,5 @@ check("FalkorDB admin login", admin, "docker compose up -d (and check FALKORDB_*
 check("demo data", data, "check the admin login above first")
 check("read-only login", reader, "users.acl must hold the reader line with +info; then docker compose up -d --force-recreate")
 check("model setting", model_key, "set MODEL and OPENAI_API_KEY in .env (see .env.example)")
-print("\nAll good. Try: uv run python stage.py prep" if ok else "\nFix the FAIL lines, then run this again.")
+print("\nAll good. Try: uv run --group notebook jupyter lab webinar.ipynb" if ok else "\nFix the FAIL lines, then run this again.")
 sys.exit(0 if ok else 1)
