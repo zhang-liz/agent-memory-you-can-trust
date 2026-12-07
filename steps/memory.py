@@ -145,7 +145,7 @@ class ReadOnlyFalkorDBGraph(FalkorDBGraph):
   Order {id, at}  (at = epoch ms)
   Item {id, sku, name, size, returned_at}  (returned_at = epoch ms, null if not returned)
 Relationships:
-  (:Person {me:true})-[:FAMILY {role, current, since, until, quote}]->(:Person)
+  (:Person {me:true})-[:FAMILY {role, current, since, until, quote}]->(:Person)  (role: sister, brother, cousin, partner, parent, child, friend)
   (:Person)-[:WEARS_SIZE {current, since, until, quote}]->(:Size)
   (:Person {me:true})-[:LIKES {current, since, until, quote}]->(:Style)
   (:Person {me:true})-[:PLACED]->(:Order)-[:CONTAINS]->(:Item)
