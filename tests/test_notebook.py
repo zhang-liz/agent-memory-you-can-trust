@@ -85,8 +85,14 @@ assert "def do_ask_memory(" in cell("src(M.do_ask_memory)")
 listed = cell("tools()")
 assert "save_size(person, size, quote)" in listed and "ask_memory(question)" in listed, listed
 assert len(re.findall(r"^   \w+\(", listed, re.M)) == 8, listed
-login = cell('src("steps/agent.py", "def build_agent", n=6)')
+login = cell('src("steps/agent.py", "def build_agent", n=28)')
 assert "def build_agent(customer_id: int):" in login and "graph_name(customer_id)" in login, login
+assert "profile_text(read_graph(graph))" in login and "promote_after_turn(customer_id, saver)" in login, login
+prompt = cell("""src("steps/agent.py", 'PROMPT = \"\"\"')""")
+assert prompt.strip().startswith("PROMPT = ") and "Never guess a size." in prompt, prompt
+bob_alone = cell("db.select_graph(graph_name(BOB))")
+assert bob_alone.strip() == "(no rows)", bob_alone
+assert cell("db.close()").strip() == "Done.", "the closing cell"
 assert "database=graph" in login and "import" not in login, "the view ends on the chat saver line"
 
 # 3. Use the memory. Chat 1: five facts through the real write path, each with its quote
@@ -105,7 +111,7 @@ assert facts.count("chat-1") == 5 and "Chloe wears a small" in facts and "formal
 chat2 = cell('say(EMMA, "chat-2", CHAT2)')
 assert "update (ended S)" in chat2 and "ended (kept as history)" in chat2, chat2
 assert "Tools:    save_size, forget_style" in chat2, chat2
-sizes = cell("r.until AS until_at ORDER BY r.since")
+sizes = cell("r.until AS until_at ORDER BY r.since\"\"\")")
 assert re.search(r"S\s+False\s+[A-Z][a-z]{2} \d\d\s*\n\s+M\s+True", sizes), sizes
 
 # the stored chat is read back from the graph; the four state checks pass
