@@ -1,9 +1,9 @@
-"""The agent's stand-in when no model can be called (no key, or NB_NO_MODEL=1 in the tests).
+"""The model's stand-in when no model can be called (no key, or NB_NO_MODEL=1 in the tests).
 
-For Emma's chat 1 and chat 2 a scripted model makes the same tool calls a real run makes. The tools,
-the checks before a save, the stored chat and the write after the turn are the real ones, so every
-later step has real state to read. For chat 3 (the swap) it calls the real swap_options tool, so the
-reads are real. Any other chat is skipped with one plain line.
+For Emma's chat 1 and chat 2 a scripted model makes the same tool calls a real run makes. The agent,
+its hooks, the tools, the checks before a save, the stored chat and the write after the turn are the
+real ones, so every later step has real state to read. For chat 3 (the swap) it calls the real
+swap_options tool, so the reads are real. Any other chat is skipped with one plain line.
 
     uv run python steps/replay.py chat-1     # put Emma's graph where it is after chat 1
     uv run python steps/replay.py chat-2     # ... after chat 2 (the stage backup if a model cell fails)
@@ -32,43 +32,49 @@ def script():
     }
 
 
-def replay(thread):
-    """One chat turn for Emma with a scripted model in place of the real one."""
-    from langchain.agents import create_agent
-    from langchain_core.language_models import FakeListChatModel
-    from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-    from langchain_core.messages import AIMessage
-    from langchain_falkordb.checkpoint import FalkorDBSaver
+SKIPPED = "(skipped: this cell needs a model key)"
 
-    class Scripted(GenericFakeChatModel):
+
+def scripted_model():
+    """A stand-in for the model. For Emma's scripted messages it makes the tool calls of script(), one per
+    step, then one closing line. For any other message it says the cell needs a model key."""
+    from langchain_core.language_models.chat_models import BaseChatModel
+    from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+    from langchain_core.outputs import ChatGeneration, ChatResult
+
+    by_text = {text: (thread, calls) for thread, (text, calls) in script().items()}
+
+    class Scripted(BaseChatModel):
+        @property
+        def _llm_type(self):
+            return "scripted"
+
         def bind_tools(self, tools, **kw):
             return self
 
-    text, calls = script()[thread]
-    turns = [AIMessage("", tool_calls=[{"name": name, "id": f"call-{i}", "args": args}])
-             for i, (name, args) in enumerate(calls)] + [AIMessage("(scripted reply)")]
-    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(EMMA), **ADMIN)
-    writes, reads = M.make_tools(EMMA, FakeListChatModel(responses=["x"]))
-    agent = create_agent(Scripted(messages=iter(turns)), tools=writes + reads, checkpointer=saver,
-                         middleware=[M.promote_after_turn(EMMA, saver)])
-    agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread}})
+        def _generate(self, messages, stop=None, run_manager=None, **kw):
+            last = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
+            done = sum(isinstance(m, ToolMessage) for m in messages[last + 1:])
+            thread, calls = by_text.get(M._text(messages[last].content), (None, None))
+            if calls is None:
+                reply = AIMessage(SKIPPED)
+            elif done < len(calls):
+                name, args = calls[done]
+                reply = AIMessage("", tool_calls=[{"name": name, "id": f"call-{done}", "args": args}])
+            elif thread == "chat-3":
+                reply = AIMessage("(no model key: a scripted model called the swap tool for this chat; its reads are real)")
+            else:
+                reply = AIMessage("(no model key: a scripted model made the saves for this chat, through the same "
+                                  "tools and the same write path)")
+            return ChatResult(generations=[ChatGeneration(message=reply)])
+
+    return Scripted()
 
 
-class ScriptedAgent:
-    """What build_agent() returns when no model can be called."""
-
-    def __init__(self, customer_id):
-        self.customer_id = customer_id
-
-    def chat(self, thread, text):
-        s = script()
-        if self.customer_id == EMMA and thread in s and text == s[thread][0]:
-            replay(thread)
-            if thread == "chat-3":
-                return "(no model key: a scripted model called the swap tool for this chat; its reads are real)"
-            return ("(no model key: a scripted model made the saves for this chat, through the same tools "
-                    "and the same write path)")
-        return "(skipped: this cell needs a model key)"
+def replay(thread):
+    """One chat turn for Emma with the scripted model in place of the real one."""
+    import agent as A
+    A.chat(A.build_agent(EMMA, model=scripted_model()), thread, script()[thread][0])  # never the real model
 
 
 def recover(to="chat-2"):

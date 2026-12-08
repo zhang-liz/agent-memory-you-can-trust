@@ -49,6 +49,10 @@ def cell(snippet):
 
 everything = "\n".join(out.values())
 
+
+def squash(s):
+    return " ".join(s.split())
+
 # The notebook shows how to build it the right way, step by step. No cell shows a failure on purpose.
 # The code is in the cells, as in the reference notebooks: no helper file, no printouts of repo files.
 BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", "missing_current(", ".door(", ".stage(",
@@ -70,10 +74,6 @@ import store  # noqa: E402
 ev = __import__("6_evals")
 
 
-def squash(s):
-    return " ".join(s.split())
-
-
 def literal(snippet, name):
     """The value a code cell gives to `name` (a list or dict of plain text), read from the cell's source."""
     src = next(c.source for c in code if snippet in c.source)
@@ -83,8 +83,8 @@ def literal(snippet, name):
 
 def said(thread, agent="agent"):
     """The customer's message a chat cell sends, read from the cell's source."""
-    src = next(c.source for c in code if f'shop_agent.chat({agent}, "{thread}"' in c.source)
-    call = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "chat")
+    src = next(c.source for c in code if f'chat({agent}, "{thread}"' in c.source)
+    call = next(n for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "chat")
     return ast.literal_eval(call.args[2])
 
 
@@ -98,7 +98,7 @@ assert "user_c1 loaded: Emma" in loaded and "user_c2 loaded: Bob" in loaded, loa
 assert "store_catalog loaded" in cell('catalog = db.select_graph("store_catalog")')
 look = cell("RETURN o.id AS order, i.name AS item, i.size AS size")
 assert "Denim Jacket" in look and re.search(r"product\s+category", look), look
-model = cell("RETURN DISTINCT labels(a)[0], type(r), labels(b)[0]")
+model = cell("RETURN labels(a)[0], type(r), labels(b)[0], count(*)")
 assert "(:Person)-[:PLACED]->(:Order)" in model and "(:Item)-[:FOR]->(:Person)" in model, model
 assert "WEARS_SIZE {current, since, until, quote}" in markdown, "the data model picture"
 import memory  # noqa: E402
@@ -117,8 +117,7 @@ staged = cell("MATCH (c:Candidate {thread:'setup'})")
 assert re.search(r"like\s+casual\s+I like casual stuff\s+promoted", staged), staged
 assert re.search(r"casual\s+True\s+I like casual stuff\s+setup", staged), staged
 texts = [out[i] for i, c in enumerate(code) if "memory.profile_text(emma_reader)" in c.source]
-assert len(texts) == 2 and "Customer: Emma." in texts[0] and "Chloe" not in texts[0], texts
-assert "Chloe (sister)" in texts[1] and "own size: M" in texts[1], texts
+assert len(texts) == 1 and "Customer: Emma." in texts[0] and "Chloe" not in texts[0], texts
 prompt = cell("print(shop_agent.PROMPT)")
 assert prompt.startswith("You are the store's shopping assistant") and "Never guess a size." in prompt, prompt
 listed = cell("shop_agent.memory_tools(customer_id=1)")
@@ -131,17 +130,38 @@ assert "size : ['XS', 'S', 'M', 'L', 'XL']" in seen and "one-off need" in seen, 
 assert said("chat-1") == live.CHAT1 and said("chat-2") == live.CHAT2 and said("chat-3") == live.SWAP
 assert said("chat-4") == live.OPEN_Q and said("chat-1", "bob_agent") == live.GIFTS_Q
 tagged = [c for c in code if "model" in c.metadata.get("tags", [])]
-assert len(tagged) == 5 and all("shop_agent.chat(" in c.source for c in tagged), "the five cells that call the model"
-assert sum("shop_agent.chat(" in c.source for c in code) == 5
+assert len(tagged) == 5 and all(re.search(r"^chat\(", c.source, re.M) for c in tagged), "the five cells that call the model"
+assert sum(bool(re.search(r"^chat\(", c.source, re.M)) for c in code) == 5
+
+# the agent's build call shown in the notebook names only parts that steps/agent.py really has
+wiring = next(c.source for c in nb.cells if c.cell_type == "markdown" and "create_agent(model" in c.source)
+agent_py = (ROOT / "steps" / "agent.py").read_text()
+for part in ("create_agent(", "tools=writes + reads", "checkpointer=saver", "load_profile", "with_profile",
+             "promote_after_turn(customer_id, saver)"):
+    assert part in wiring and part in agent_py, part
+assert "docs/how-it-fits.png" in markdown and (ROOT / "docs" / "how-it-fits.png").exists(), "the picture of the parts"
+
+# each chat prints its steps in order: the read before the message, the tool calls, the reply, the write after
+turn1 = cell('chat(agent, "chat-1"')
+order = ["BEFORE THE MESSAGE: read memory", "CUSTOMER", "AGENT calls the tool save_size", "TOOL result",
+         "AGENT replies", "AFTER THE TURN: write memory"]
+assert [turn1.index(x) for x in order] == sorted(turn1.index(x) for x in order), turn1
+assert turn1.count("AGENT calls the tool ") == 5 and turn1.count("staged: ") == 5, turn1
+assert "quote = 'I wear a medium'" in turn1 and "Noah (friend)" in squash(turn1.split("CUSTOMER")[0]), turn1
+
+# the pictures: Emma's graph three times (after the first fact, chat 1, chat 2) and Bob's graph once
+drawn = [c for c in code if c.source.strip() in ("draw(emma)", "draw(bob)")]
+assert len(drawn) == 4 and all(any("image/png" in o.get("data", {}) for o in c.outputs) for c in drawn), "four pictures"
 
 # chat 1: five facts through the real write path, each with its quote
-assert "a scripted model made the saves" in cell('shop_agent.chat(agent, "chat-1"')
+assert "a scripted model made the saves" in turn1
 facts = cell("b.name AS to, r.quote AS quote, r.thread AS chat")
 assert len(re.findall(r"^(Emma|Chloe|Denim Jacket)\s+(FAMILY|WEARS_SIZE|LIKES|FOR)\s", facts, re.M)) == 5, facts
 assert facts.count("chat-1") == 5 and "Chloe wears a small" in facts and "formal" not in facts, facts
 
 # chat 2: the old size keeps an end date; the dropped style too
-assert "a scripted model made the saves" in cell('shop_agent.chat(agent, "chat-2"')
+turn2 = cell('chat(agent, "chat-2"')
+assert "a scripted model made the saves" in turn2 and "update (ended S)" in turn2 and "ended (kept as history)" in turn2, turn2
 changed = cell("RETURN s.name AS likes, r.current AS current, r.until AS until_at")
 assert re.search(r"S\s+False\s+[A-Z][a-z]{2} \d\d\s*\n\s*M\s+True", changed), changed
 assert re.search(r"outdoor\s+False\s+[A-Z][a-z]{2} \d\d", changed) and re.search(r"casual\s+True", changed), changed
@@ -158,14 +178,18 @@ assert state.count("PASS  ") == 4 and "to fix" not in state, state
 assert cell("db.close()").strip() == "Done.", "the closing cell"
 
 # chat 3 with no model: the scripted model calls the real swap tool, so the next cell prints real reads
-assert "a scripted model called the swap tool" in cell('shop_agent.chat(agent, "chat-3"')
+turn3 = cell('chat(agent, "chat-3"')   # a new agent object: what it knows comes from the graph
+assert "shop_agent.build_agent(customer_id=1)" in next(c.source for c in code if 'chat(agent, "chat-3"' in c.source)
+before3 = squash(turn3.split("CUSTOMER")[0])
+assert "Chloe (sister)" in before3 and "own size: M" in before3, turn3
+assert "a scripted model called the swap tool" in turn3 and "nothing to write" in turn3, turn3
 read = cell("for query, rows in memory.reads():")
 assert read.count("\nMATCH") + read.startswith("MATCH") == 2 and "WEARS_SIZE {current:true}" in read and "IN_STOCK" in read, read
 assert re.search(r"Denim Jacket\s+S\s+Chloe\s+M\s+[A-Z][a-z]{2} \d\d", read), read  # the gift, Chloe's current size
 
 # with no model, the other model cells say so and nothing else
-for snippet in ('shop_agent.chat(agent, "chat-4"', 'shop_agent.chat(bob_agent, "chat-1"'):
-    assert cell(snippet).strip() == "(skipped: this cell needs a model key)", cell(snippet)
+for snippet in ('chat(agent, "chat-4"', 'chat(bob_agent, "chat-1"'):
+    assert "(skipped: this cell needs a model key)" in cell(snippet) and "AGENT calls" not in cell(snippet), cell(snippet)
 
 # the optional last section: small, text only, three docs links; and no banned name anywhere
 last = nb.cells[-1]

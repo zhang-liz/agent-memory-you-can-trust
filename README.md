@@ -25,9 +25,13 @@ Then open the notebook from the webinar and run the cells in order, one at a tim
 uv run --group notebook jupyter lab webinar.ipynb
 ```
 
+Each chat prints its steps in order: what the agent reads from memory before the message, each tool
+call and its result, the reply, and what is written to memory after the turn. After each change the
+notebook draws the customer's graph, so you see the new facts and the ended ones.
+
 The notebook runs with no key. Cells marked **model** call the model when `.env` has a key. With no
-key, chat 1 and chat 2 make their saves with a scripted model, through the same tools and the same
-write path, and the other model cells say "skipped".
+key, a scripted model runs in the same agent: chat 1, chat 2 and the swap in chat 3 make their tool
+calls through the same tools and the same write path, and the last two model cells say "skipped".
 
 The notebook has three parts: set up FalkorDB (connect, one graph per customer, the store's data,
 the data model, the read-only login), connect the agent (save a fact, read it back, then wire memory
@@ -57,8 +61,8 @@ customer, one promote per customer at a time, and picks up what other chats left
 
 | File | What it shows |
 |---|---|
-| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then calls to `steps/memory.py` and `steps/agent.py` |
-| `steps/replay.py` | The agent's stand-in when there is no model key: a scripted model makes chat 1 and chat 2's saves through the real tools and write path. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
+| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, a `chat` helper that prints each step of a turn, a `draw` helper that draws the graph, and calls to `steps/memory.py` and `steps/agent.py` |
+| `steps/replay.py` | The model's stand-in when there is no model key: a scripted model, in the real agent, makes chat 1 and chat 2's saves through the real tools and write path. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
 | `steps/agent.py` | `create_agent` with `FalkorDBSaver`, middleware, and `build_agent(customer_id)`: the login picks the graph, the model never sees it |
 | `steps/memory.py` | The write tools stage a candidate after a check at the door; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |

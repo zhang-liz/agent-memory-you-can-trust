@@ -534,7 +534,7 @@ def promote_after_turn(customer_id, saver):
     g, stored = write_graph(customer_id), thread_texts(saver)
 
     @after_agent(state_schema=MemoryState)
-    def promote_step(state, runtime):
+    def write_facts(state, runtime):  # its step name in a stream: write_facts.after_agent
         here = get_config()["configurable"]["thread_id"]
         mine = [_text(m.content) for m in state["messages"] if isinstance(m, HumanMessage)]
         try:
@@ -549,7 +549,7 @@ def promote_after_turn(customer_id, saver):
             results = []
         refused = [f"{c['kind']} {c['person']} {c['value']}: {why}" for c, s, why in results if s == "rejected"]
         return {"memory_note": ("Not kept from your last turn: " + "; ".join(refused)) if refused else ""}
-    return promote_step
+    return write_facts
 
 
 def find_items(g, item):

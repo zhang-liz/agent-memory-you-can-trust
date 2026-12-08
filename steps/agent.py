@@ -2,8 +2,8 @@
 one promote step writes them (memory.promote_after_turn).
 
 The model is created on first use, so importing this file needs no model key. With no key (or
-NB_NO_MODEL=1) build_agent() returns a scripted stand-in (steps/replay.py): for chat 1 and chat 2 it
-makes the same saves through the same tools and the same write path, with no model."""
+NB_NO_MODEL=1) a scripted model stands in (steps/replay.py): for chat 1 and chat 2 it makes the same
+saves through the same agent, the same tools and the same write path."""
 import datetime as dt
 import logging
 import os
@@ -29,7 +29,12 @@ _MODELS = {}
 def _model(name):
     """"model" for the agent, "qa_model" for ask_memory (its own instance, no tools). The model is a setting."""
     if name not in _MODELS:
-        _MODELS[name] = init_chat_model(os.environ["MODEL"], callbacks=[Budget()])
+        if no_model():
+            from langchain_core.language_models import FakeListChatModel
+            from replay import scripted_model
+            _MODELS[name] = scripted_model() if name == "model" else FakeListChatModel(responses=["x"])
+        else:
+            _MODELS[name] = init_chat_model(os.environ["MODEL"], callbacks=[Budget()])
     return _MODELS[name]
 
 
@@ -64,11 +69,9 @@ class ProfileState(AgentState):
     profile: NotRequired[str]
 
 
-def build_agent(customer_id: int):
-    """The login gives the customer id. The app turns it into one graph name."""
-    if no_model():
-        from replay import ScriptedAgent
-        return ScriptedAgent(customer_id)
+def build_agent(customer_id: int, model=None):
+    """The login gives the customer id. The app turns it into one graph name.
+    model: leave it out. steps/replay.py passes its scripted model here."""
     graph = graph_name(customer_id)               # user_c<id>: the model never sees it
     writes, reads = make_tools(customer_id, _model("qa_model"))
 
@@ -76,6 +79,8 @@ def build_agent(customer_id: int):
 
     @before_agent(state_schema=ProfileState)
     def load_profile(state, runtime):  # before every message (each invoke), not once per chat
+        for log in (QUERY_LOG, ASK_LOG, PROMOTE_LOG, ALARM_LOG):  # the read and write logs start empty for each message
+            log.clear()
         return {"profile": profile_text(read_graph(graph))}  # name, own size, known people and roles
 
     @dynamic_prompt
@@ -89,7 +94,7 @@ def build_agent(customer_id: int):
                                                         "parallel_tool_calls": False}))
 
     return create_agent(
-        _model("model"), tools=writes + reads,
+        model or _model("model"), tools=writes + reads,
         checkpointer=saver,
         middleware=[load_profile, with_profile, one_call_at_a_time,
                     ToolErrorMiddleware(on_error=lambda e, req: f"query failed: {type(e).__name__}"),
@@ -117,8 +122,6 @@ def chat(agent, thread_id: str, text: str):
     finish inside a notebook, the reply is one plain line (no traceback on a shared screen)."""
     for log in (QUERY_LOG, ASK_LOG, PROMOTE_LOG, ALARM_LOG):
         log.clear()
-    if no_model():
-        return _for_screen(agent.chat(thread_id, text))
     try:
         out = agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread_id}})
     except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001
