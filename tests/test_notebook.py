@@ -129,10 +129,9 @@ assert "size : ['XS', 'S', 'M', 'L', 'XL']" in seen and "one-off need" in seen, 
 
 # 3. Use the memory. The messages typed in the cells are the ones the live runs and the scripted model use
 assert said("chat-1") == live.CHAT1 and said("chat-2") == live.CHAT2 and said("chat-3") == live.SWAP
-assert said("chat-4") == live.OPEN_Q and said("chat-1", "bob_agent") == live.GIFTS_Q
 tagged = [c for c in code if "model" in c.metadata.get("tags", [])]
-assert len(tagged) == 5 and all(re.search(r"^chat\(", c.source, re.M) for c in tagged), "the five cells that call the model"
-assert sum(bool(re.search(r"^chat\(", c.source, re.M)) for c in code) == 5
+assert len(tagged) == 3 and all(re.search(r"^chat\(", c.source, re.M) for c in tagged), "the three cells that call the model"
+assert sum(bool(re.search(r"^chat\(", c.source, re.M)) for c in code) == 3
 
 # the agent is built in the cells: the prompt, the chat storage, the tools, what the model sees, the loop, the agent.
 # Each line of those cells is a line of steps/agent.py or steps/memory.py, so the notebook and the repo cannot drift.
@@ -171,9 +170,9 @@ assert flat(show.MEMORY_EDGES) in flat(markdown), "the query behind the picture 
 for name in ("def show(", "def table(", "def draw(", "def chat("):
     assert not [c for c in code if name in c.source], f"display code is in steps/show.py: {name}"
 
-# the pictures: Emma's graph three times (after the first fact, chat 1, chat 2) and Bob's graph once
-drawn = [c for c in code if re.search(r"^draw\((emma|bob)", c.source, re.M)]
-assert len(drawn) == 4 and all(any("image/png" in o.get("data", {}) for o in c.outputs) for c in drawn), "four pictures"
+# the pictures: Emma's graph three times (after the first fact, chat 1, chat 2)
+drawn = [c for c in code if re.search(r"^draw\(emma", c.source, re.M)]
+assert len(drawn) == 3 and all(any("image/png" in o.get("data", {}) for o in c.outputs) for c in drawn), "three pictures"
 
 # chat 1: five facts through the real write path, each with its quote
 assert "a scripted model made the saves" in turn1
@@ -188,8 +187,7 @@ changed = cell("RETURN s.name AS likes, r.current AS current, r.until AS until_a
 assert re.search(r"S\s+False\s+[A-Z][a-z]{2} \d\d\s*\n\s*M\s+True", changed), changed
 assert re.search(r"outdoor\s+False\s+[A-Z][a-z]{2} \d\d", changed) and re.search(r"casual\s+True", changed), changed
 
-# Bob's graph has none of Emma's memories; the four state checks pass
-assert cell("show(bob, ").strip() == "(no rows)"
+# the four state checks pass
 typed_checks = literal("CHECKS = {", "CHECKS")
 assert {k: squash(v) for k, v in typed_checks.items()} == {k: squash(ev.CHECKS[k]) for k in ev.STAGE}, \
     "the checks typed in the notebook must be the four stage checks in steps/6_evals.py"
@@ -219,10 +217,6 @@ assert re.search(r"item\s+gift_for\s+size\s*\n\s*Denim Jacket\s+Chloe\s+S\s*$", 
 assert re.search(r"Denim Jacket\s+Chloe\s+M\s*$", out[walks[1]].strip()), out[walks[1]]
 order_ = [next(i for i, c in enumerate(code) if s in c.source) for s in ('chat(agent, "chat-1"', "emma.explain(WALK", 'chat(agent, "chat-2"')]
 assert walks[0] < order_[1] and order_ == sorted(order_) and walks[1] > order_[2], "walk and plan after chat 1; the walk again after chat 2"
-
-# with no model, the other model cells say so and nothing else
-for snippet in ('chat(agent, "chat-4"', 'chat(bob_agent, "chat-1"'):
-    assert "(skipped: this cell needs a model key)" in cell(snippet) and "AGENT calls" not in cell(snippet), cell(snippet)
 
 # the optional last section: small, text only, three docs links; and no banned name anywhere
 last = nb.cells[-1]

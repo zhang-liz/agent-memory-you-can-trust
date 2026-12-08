@@ -29,9 +29,9 @@ Each chat prints its steps in order: what the agent reads from memory before the
 call and its result, the reply, and what is written to memory after the turn. After each change the
 notebook draws the customer's graph, so you see the new facts and the ended ones.
 
-The notebook runs with no key. The five `chat(...)` cells call the model when `.env` has a key. With no
+The notebook runs with no key. The three `chat(...)` cells call the model when `.env` has a key. With no
 key, a scripted model runs in the same agent: chat 1, chat 2 and the swap in chat 3 make their tool
-calls through the same tools and the same write path, and the last two model cells say "skipped".
+calls through the same tools and the same write path.
 
 The notebook has three parts: set up FalkorDB (connect, one graph per customer, the store's data,
 the data model, the read-only login), connect the agent (save a fact, read it back, then wire memory
