@@ -107,7 +107,7 @@ def load_catalog(db, products):
 
 def reset_customer(customer_id: int, db=None):
     """Clear one customer's graph and reload the seed orders. Run only at the start of a
-    sequence: the chat history (FalkorDBSaver) lives in the same graph and goes too."""
+    sequence: the chat (Chat and Message nodes) lives in the same graph and goes too."""
     from store_data import customer
     db = db or admin_db()
     name = graph_name(customer_id)

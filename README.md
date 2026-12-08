@@ -25,9 +25,13 @@ Then open the notebook from the webinar and run the cells in order, one at a tim
 uv run --group notebook jupyter lab webinar.ipynb
 ```
 
-The notebook runs with no key. Cells marked **model** call the model when `.env` has a key. With no
-key, chat 1 and chat 2 make their saves with a scripted model, through the same tools and the same
-write path, and the other model cells say "skipped".
+Each chat prints its steps in order: what the agent reads from memory before the message, each tool
+call and its result, the reply, and what is written to memory after the turn. After each change the
+notebook draws the customer's graph, so you see the new facts and the ended ones.
+
+The notebook runs with no key. The five `chat(...)` cells call the model when `.env` has a key. With no
+key, a scripted model runs in the same agent: chat 1, chat 2 and the swap in chat 3 make their tool
+calls through the same tools and the same write path, and the last two model cells say "skipped".
 
 The notebook has three parts: set up FalkorDB (connect, one graph per customer, the store's data,
 the data model, the read-only login), connect the agent (save a fact, read it back, then wire memory
@@ -50,20 +54,22 @@ uv run python stage.py behavior   # 5 checks on the agent's replies
 ```
 
 Each beat prints what the promote step kept or refused after the turn. Here promote runs after
-every turn (`after_agent`), for that chat's candidates only. A queue or cron job runs it for the whole
+every turn (`memory.write_after_turn`), for that chat's candidates only. A queue or cron job runs it for the whole
 customer, one promote per customer at a time, and picks up what other chats left staged.
 
 ## What is where
 
 | File | What it shows |
 |---|---|
-| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then calls to `steps/memory.py` and `steps/agent.py` |
-| `steps/replay.py` | The agent's stand-in when there is no model key: a scripted model makes chat 1 and chat 2's saves through the real tools and write path. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
-| `steps/agent.py` | `create_agent` with `FalkorDBSaver`, middleware, and `build_agent(customer_id)`: the login picks the graph, the model never sees it |
-| `steps/memory.py` | The write tools stage a candidate after a check at the door; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
+| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then the agent itself in plain Python (the prompt, the tools, the loop). No agent framework. It calls `steps/memory.py` for the checks and the write after a turn |
+| `steps/replay.py` | The model's stand-in when there is no model key: a scripted model, in the real agent, makes chat 1 and chat 2's saves through the real tools and write path. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
+| `steps/agent.py` | The same agent as the notebook cells, for the tests and the scripts: the prompt, eight tools as plain functions, and one loop that reads memory before a message and writes it after the turn. The login picks the graph, the model never sees it |
+| `steps/llm.py` | The model client: one setting (`MODEL`), a hard dollar stop on each call |
+| `steps/show.py` | Display code for the notebook: `show` (a table), `draw` (the graph picture), `chat` (the printed steps of a turn) |
+| `steps/memory.py` | The write tools check the quote, then stage a candidate; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |
 | `steps/6_evals.py` | Memory evals as Cypher checks, and the real `CREATE` bug that breaks one |
-| `steps/7_behavior_evals.py` | Behavior checks on the agent's replies; also a LangSmith experiment when `LANGSMITH_API_KEY` is set |
+| `steps/7_behavior_evals.py` | Behavior checks on the agent's replies |
 | `steps/5_multi_agent.py` | Only the supervisor stages; promote is the one writer; the returns subagent only reads (no model needed) |
 | `steps/4b_shared_leak.py` | One shared graph, one forgotten `WHERE` (no model needed) |
 | `steps/0_naive.py` | The same assistant with no memory tools |
@@ -82,7 +88,7 @@ Five things carry over to any agent, whatever it sells:
 | Take this | Where it is here |
 |---|---|
 | Typed write tools: the model picks from fixed lists (sizes, roles, styles), so it can only save what you can query | `make_tools` in `steps/memory.py` |
-| Stage, then promote: the quote is checked at the door and again at promote; one query writes each fact, keeps the quote, and reports what the database did | `door`, `promote` and `WRITE` in `steps/memory.py` |
+| Stage, then promote: the quote is checked before the fact is staged and again at promote; one query writes each fact, keeps the quote, and reports what the database did | `door`, `promote` and `WRITE` in `steps/memory.py` |
 | End dates, not overwrites: an update or a delete sets `current=false` and `until`, so the history stays. "Forget" ends a fact; a real erase also deletes the Candidate nodes, the edge quotes and the chat thread (`GRAPH.DELETE` does all of it for one customer) | `WRITE` in `steps/memory.py` |
 | One graph per customer: the app picks the name from the login, the model never sees it | `graph_name` in `steps/store.py`, `build_agent` in `steps/agent.py` |
 | Exact tests on the graph's state: each check is a Cypher count, 0 is a pass | `CHECKS` in `steps/6_evals.py` |

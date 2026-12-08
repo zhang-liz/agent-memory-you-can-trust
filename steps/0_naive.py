@@ -3,45 +3,56 @@ but no memory tools: each chat starts from nothing.
 
     uv run python steps/0_naive.py
 """
-import os
-
-from langchain.agents import create_agent
-from langchain.chat_models import init_chat_model
-from langgraph.checkpoint.memory import InMemorySaver
-
+import agent as A
+import llm
 import memory as M
-from budget import Budget, spent
+from budget import spent
 from store import graph_name, now_ms, reset_customer
-from langchain.tools import tool
 
 reset_customer(1)
 rg = M.read_graph(graph_name(1))
 cat = M.read_graph("store_catalog")
 
 
-@tool
-def my_orders() -> str:
-    """The customer's orders: item ids, names, sizes, dates, returns and gift marks."""
-    return str(M.do_my_orders(rg, gifts=True))
+def my_orders(turn) -> str:
+    """The customer's orders: item names, sizes, dates, returns and gift marks."""
+    return str(M.do_my_orders(turn.reader, gifts=True))
 
 
-@tool
-def swap_options(item_id: str) -> str:
+def swap_options(turn, item: str) -> str:
     """For a gift item: who it was for, their size now, stock in that size, and the return window."""
-    return M.do_swap_options(rg, cat, item_id, now_ms())
+    return M.do_swap_options(turn.reader, cat, item, now_ms())
 
 
-agent = create_agent(init_chat_model(os.environ["MODEL"], callbacks=[Budget()]),
-                     tools=[my_orders, swap_options], checkpointer=InMemorySaver(),
-                     system_prompt="You are the store's shopping assistant for one signed-in customer, Emma.")
+TOOLS = [my_orders, swap_options]
+SYSTEM = "You are the store's shopping assistant for one signed-in customer, Emma."
 CHATS = [
     ("chat-1", "I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket "
                "in my last order was a gift for Chloe. I need something formal for a wedding on Saturday."),
     ("chat-2", "Chloe is a medium now. And forget that I like outdoor stuff."),
     ("chat-3", "Can I swap the jacket I bought my sister for her size?"),
 ]
-for thread, text in CHATS:
-    out = agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread}})
-    calls = [c["name"] for m in out["messages"] for c in (getattr(m, "tool_calls", None) or [])]
-    print(f"[{thread}] Emma: {text}\n  tools: {calls}\n  agent: {out['messages'][-1].content}\n")
+
+
+def ask(model, text):
+    """One chat from nothing: a new message list, no memory read, nothing stored."""
+    messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}]
+    turn, called = A.Turn(rg, rg, "naive", text, model), []
+    for _ in range(25):
+        reply = model.chat.completions.create(model=llm.NAME, messages=messages,
+                                              tools=[A.spec(t) for t in TOOLS]).choices[0].message
+        messages.append(reply)
+        if not reply.tool_calls:
+            return called, reply.content
+        for call in reply.tool_calls:
+            called.append(call.function.name)
+            result = A.call_tool(TOOLS, turn, call.function.name, call.function.arguments)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
+    raise RuntimeError("the model did not finish in 25 calls")
+
+
+model = llm.client()
+for chat_id, text in CHATS:
+    calls, reply = ask(model, text)
+    print(f"[{chat_id}] Emma: {text}\n  tools: {calls}\n  agent: {reply}\n")
 print(f"ledger: ${spent():.3f}")

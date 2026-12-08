@@ -1,47 +1,20 @@
-"""The store assistant: one agent, one graph per customer. The tools stage facts; after each turn
-one promote step writes them (memory.promote_after_turn).
+"""The store assistant in plain Python: a prompt, eight tools, and one loop. One graph per customer.
 
-The model is created on first use, so importing this file needs no model key. With no key (or
-NB_NO_MODEL=1) build_agent() returns a scripted stand-in (steps/replay.py): for chat 1 and chat 2 it
-makes the same saves through the same tools and the same write path, with no model."""
-import datetime as dt
-import logging
-import os
-import re
-import sys
-import textwrap
+The tools stage facts. After each turn one step writes them (memory.write_after_turn).
+The chat itself is stored in the same graph. The agent object keeps nothing between turns.
 
-from langchain.agents import create_agent
-from langchain.agents.middleware import (AgentState, ModelCallLimitMiddleware, ToolErrorMiddleware,
-                                         before_agent, dynamic_prompt, wrap_model_call)
-from langchain.chat_models import init_chat_model
-from langchain_falkordb.checkpoint import FalkorDBSaver
-from typing_extensions import NotRequired
+The notebook (webinar.ipynb) builds this same code in its cells; tests/test_notebook.py keeps the two the same.
+With no model key (or NB_NO_MODEL=1) a scripted model stands in (steps/replay.py)."""
+import inspect
+import json
+from dataclasses import dataclass
 
-from budget import Budget
-from memory import (ALARM_LOG, ASK_LOG, PROMOTE_LOG, QUERY_LOG, _text, make_tools, profile_text,
-                    promote_after_turn, read_graph)
-from store import ADMIN, HOST, PORT, graph_name
+from pydantic import ValidationError, create_model
 
-_MODELS = {}
-
-
-def _model(name):
-    """"model" for the agent, "qa_model" for ask_memory (its own instance, no tools). The model is a setting."""
-    if name not in _MODELS:
-        _MODELS[name] = init_chat_model(os.environ["MODEL"], callbacks=[Budget()])
-    return _MODELS[name]
-
-
-def __getattr__(name):  # agent.model and agent.qa_model still work, created on first use
-    if name in ("model", "qa_model"):
-        return _model(name)
-    raise AttributeError(name)
-
-
-def no_model():
-    """True when no model can be called: no key, no MODEL setting, or NB_NO_MODEL=1 (the tests)."""
-    return os.getenv("NB_NO_MODEL") == "1" or not os.getenv("OPENAI_API_KEY") or not os.getenv("MODEL")
+import llm
+import memory
+from memory import Role, Size, Style, read_chat, save_message
+from store import graph_name, now_ms
 
 PROMPT = """You are the store's shopping assistant for one signed-in customer.
 Memory: when the customer states a lasting fact about themselves or their people (sizes,
@@ -57,87 +30,158 @@ Reads, pick one:
 - list orders: my_orders
 - any other question about people, gifts, returns or sizes: ask_memory, with the question as it is
 If my_orders cannot answer, call ask_memory before you answer.
-If a read finds nothing, say you don't know. Never guess a size."""
+If a read finds nothing, say you don't know. Never guess a size.
+Reply in one or two short plain sentences, with no list. For a one-off need: say you will keep it in
+mind for this chat only, and ask one short question that helps with it."""
 
 
-class ProfileState(AgentState):
-    profile: NotRequired[str]
+@dataclass
+class Turn:
+    """What the app gives each tool. The model never sets these."""
+    graph: object      # the customer's graph, with the app's login
+    reader: object     # the same graph, with the read-only login
+    chat_id: str
+    message: str       # the customer's own words in this turn
+    model: object      # the model client, for ask_memory
 
 
-def build_agent(customer_id: int):
-    """The login gives the customer id. The app turns it into one graph name."""
-    if no_model():
-        from replay import ScriptedAgent
-        return ScriptedAgent(customer_id)
-    graph = graph_name(customer_id)               # user_c<id>: the model never sees it
-    writes, reads = make_tools(customer_id, _model("qa_model"))
-
-    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph, **ADMIN)  # the chat lives in the same graph
-
-    @before_agent(state_schema=ProfileState)
-    def load_profile(state, runtime):  # before every message (each invoke), not once per chat
-        return {"profile": profile_text(read_graph(graph))}  # name, own size, known people and roles
-
-    @dynamic_prompt
-    def with_profile(request):
-        note = request.state.get("memory_note")
-        return PROMPT + "\n" + request.state.get("profile", "") + (f"\nMemory note: {note}" if note else "")
-
-    @wrap_model_call
-    def one_call_at_a_time(request, handler):      # "save Chloe" lands before "Chloe's size"
-        return handler(request.override(model_settings={**request.model_settings,
-                                                        "parallel_tool_calls": False}))
-
-    return create_agent(
-        _model("model"), tools=writes + reads,
-        checkpointer=saver,
-        middleware=[load_profile, with_profile, one_call_at_a_time,
-                    ToolErrorMiddleware(on_error=lambda e, req: f"query failed: {type(e).__name__}"),
-                    ModelCallLimitMiddleware(run_limit=25, exit_behavior="error"),
-                    promote_after_turn(customer_id, saver)])  # the one writer of facts, after each turn
+# ---------------------------------------------------------------- the write tools: they only stage
+def stage_checked(turn, kind, person, value, quote, new_name=None):
+    """Check the fact against the customer's own words, then stage it. No fact is written here."""
+    return memory.check_and_stage(turn.graph, turn.message, kind, person, value, quote, turn.chat_id, new_name)
 
 
-IN_NOTEBOOK = "ipykernel" in sys.modules
-if IN_NOTEBOOK:  # an alarm from the write after a turn is kept in memory.ALARM_LOG; no red log text on a shared screen
-    logging.getLogger("memory").addHandler(logging.NullHandler())
-    logging.getLogger("memory").propagate = False
+def save_size(turn, person: str, size: Size, quote: str) -> str:
+    """Save the clothing size a person wears now. person is "me" for the customer, or a
+    person's first name. Call it directly: people from earlier chats are already saved, and
+    it says if the person is unknown. quote: the customer's exact words that state it."""
+    return stage_checked(turn, "size", person, size, quote)
 
 
-def _for_screen(text):
-    """In a notebook: wrap long lines at word ends (Jupyter breaks them inside a word) and print times as dates."""
-    if not IN_NOTEBOOK:
-        return text
-    text = re.sub(r"\b1[5-9]\d{11}\b", lambda m: dt.datetime.fromtimestamp(int(m.group()) / 1000).strftime("%b %d"), text)
-    return "\n".join(textwrap.fill(line, 100) if line.strip() else "" for line in text.splitlines())
+def save_family(turn, name: str, role: Role, quote: str) -> str:
+    """Save a person in the customer's life: their first name and role. quote: the exact words."""
+    return stage_checked(turn, "family", name, role, quote, new_name=name)
+
+
+def like_style(turn, style: Style, quote: str) -> str:
+    """Save a style the customer likes in general. Standing preferences only: not a
+    one-off need for a single event. quote: the exact words."""
+    return stage_checked(turn, "like", "me", style, quote)
+
+
+def forget_style(turn, style: Style, quote: str) -> str:
+    """The customer no longer likes a style. The fact is ended and kept as history. quote: the exact words."""
+    return stage_checked(turn, "forget", "me", style, quote)
+
+
+def mark_gift(turn, item: str, person: str, quote: str) -> str:
+    """The customer says an item they ordered was a gift for someone: save it. item: the
+    item's name in their words, e.g. "denim jacket". person: a known person. quote: the exact words."""
+    return stage_checked(turn, "gift", person, item, quote)
+
+
+# ---------------------------------------------------------------- the read tools: the read-only login
+def my_orders(turn) -> str:
+    """The customer's orders: items, the size bought, order and return dates (epoch ms)."""
+    return str(memory.do_my_orders(turn.reader))
+
+
+def swap_options(turn, item: str) -> str:
+    """The customer wants to swap or exchange a gift they bought. item: its name in their words,
+    e.g. "jacket". Returns who it was for, their size now, stock in that size, and the return window."""
+    return memory.do_swap_options(turn.reader, memory.read_graph("store_catalog"), item, now_ms())
+
+
+def ask_memory(turn, question: str) -> str:
+    """Answer an open question about the customer's people, gifts, returns or sizes with a
+    read-only query. Not for swaps or exchanges: use swap_options, which also checks stock
+    and the return window. Returns the query and the rows it read."""
+    return memory.do_ask_memory(turn.model, turn.reader, question)
+
+
+WRITE_TOOLS = [save_size, save_family, like_style, forget_style, mark_gift]
+READ_TOOLS = [my_orders, swap_options, ask_memory]
+
+
+# ---------------------------------------------------------------- what the model sees of a tool
+def arguments(tool):
+    """The arguments the model may pass: every one but the first (turn). The types are the rules."""
+    fields = {name: (p.annotation, ...) for name, p in list(inspect.signature(tool).parameters.items())[1:]}
+    return create_model(tool.__name__, **fields)
+
+
+def spec(tool):
+    """What the model reads about a tool: its name, its text, and the allowed values of each argument."""
+    return {"type": "function", "function": {"name": tool.__name__, "description": inspect.getdoc(tool),
+                                             "parameters": arguments(tool).model_json_schema()}}
+
+
+def call_tool(tools, turn, name, json_args):
+    """Run one tool call from the model. A value that is not allowed, or an error, goes back as text."""
+    try:
+        tool = next(t for t in tools if t.__name__ == name)
+        return tool(turn, **arguments(tool)(**json.loads(json_args)).model_dump())
+    except ValidationError as e:
+        return f"not saved: {e.errors()[0]['loc'][0]}: {e.errors()[0]['msg']}"
+    except Exception as e:  # noqa: BLE001 - a tool error must not stop the chat
+        return f"query failed: {type(e).__name__}"
+
+
+# ---------------------------------------------------------------- the agent: one loop
+def run_turn(agent, chat_id, message):
+    """One customer message. Yields each step as (name, data), so the caller can print it."""
+    memory.clear_logs()
+    profile = memory.profile_text(agent.reader)                    # 1. BEFORE the message: read memory
+    yield "read memory", profile
+    note = memory.memory_note(agent.graph, chat_id)                # facts refused in the last turn, if any
+    system = PROMPT + "\n" + profile + (f"\nMemory note: {note}" if note else "")
+    messages = [{"role": "system", "content": system}, *read_chat(agent.graph, chat_id),
+                {"role": "user", "content": message}]
+    save_message(agent.graph, chat_id, "user", message)            # the chat goes in the same graph
+    turn = Turn(agent.graph, agent.reader, chat_id, message, agent.model)
+    for _ in range(25):                                            # 2. the model works, one tool call at a time
+        reply = agent.model.chat.completions.create(
+            model=llm.NAME, messages=messages, tools=[spec(tool) for tool in agent.tools],
+            parallel_tool_calls=False).choices[0].message
+        messages.append(reply)
+        if not reply.tool_calls:
+            break
+        for call in reply.tool_calls:
+            yield "tool call", (call.function.name, call.function.arguments)
+            result = call_tool(agent.tools, turn, call.function.name, call.function.arguments)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
+            yield "tool result", result
+    save_message(agent.graph, chat_id, "assistant", reply.content or "")
+    yield "reply", reply.content or ""
+    yield "write memory", memory.write_after_turn(agent.graph, chat_id)   # 3. AFTER the turn: write the staged facts
+
+
+class Agent:
+    """The assistant for one customer. The login gives the customer id. The model never sees it."""
+
+    def __init__(self, customer_id, model=None, tools=None):
+        self.graph = memory.write_graph(customer_id)                  # user_c<id>, with the app's login
+        self.reader = memory.read_graph(graph_name(customer_id))      # the same graph, read-only login
+        self.model = model or llm.client()
+        self.tools = tools or WRITE_TOOLS + READ_TOOLS
+
+    def turn(self, chat_id, message):
+        return run_turn(self, chat_id, message)
+
+
+# ---------------------------------------------------------------- for the scripts and the tests
+def build_agent(customer_id: int, model=None):
+    """model: leave it out. steps/replay.py and the tests pass a scripted model here."""
+    return Agent(customer_id, model)
 
 
 def chat(agent, thread_id: str, text: str):
-    """One customer message in one chat thread. Returns the agent's reply as text.
-    The read and write logs in memory.py start empty for each message. If the model call does not
-    finish inside a notebook, the reply is one plain line (no traceback on a shared screen)."""
-    for log in (QUERY_LOG, ASK_LOG, PROMOTE_LOG, ALARM_LOG):
-        log.clear()
-    if no_model():
-        return _for_screen(agent.chat(thread_id, text))
-    try:
-        out = agent.invoke({"messages": [("user", text)]}, {"configurable": {"thread_id": thread_id}})
-    except (Exception, KeyboardInterrupt) as e:  # noqa: BLE001
-        if not IN_NOTEBOOK:  # scripts and tests get the real error
-            raise
-        return f"The model call did not finish ({type(e).__name__}). Show the saved run."
-    return _for_screen(_text(out["messages"][-1].content))
-
-
-def memory_tools(customer_id: int):
-    """The agent's memory tools for one customer: (write tools, read tools). Needs no model key."""
-    from langchain_core.language_models import FakeListChatModel
-    return make_tools(customer_id, FakeListChatModel(responses=["x"]))
+    """One customer message in one chat. Returns the reply as text. The steps of the turn are kept in agent.steps."""
+    agent.steps = list(agent.turn(thread_id, text))
+    return next(data for step, data in agent.steps if step == "reply")
 
 
 def chat_history(customer_id: int, thread_id: str):
-    """A stored chat, read back from the customer's graph with a new saver: [(who, text), ...]."""
-    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(customer_id), **ADMIN)
-    tup = saver.get_tuple({"configurable": {"thread_id": thread_id}})
-    msgs = tup.checkpoint["channel_values"].get("messages", []) if tup else []
-    return [("Customer" if m.type == "human" else "Agent", _for_screen(_text(m.content)))
-            for m in msgs if m.type in ("human", "ai") and m.content]
+    """A stored chat, read back from the customer's graph: [(who, text), ...]."""
+    return [("Customer" if m["role"] == "user" else "Agent", m["content"])
+            for m in read_chat(memory.write_graph(customer_id), thread_id) if m["content"]]

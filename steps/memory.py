@@ -1,8 +1,8 @@
 """Memory tools for one customer. The app passes the customer id; the model never sees a graph name.
 
-Stage, then promote. The write tools never write a fact: at the door they check the quote, the
+Stage, then promote. The write tools never write a fact: first they check the quote, the
 value, the name and the person, then stage a (:Candidate) in the customer's graph. promote() is
-the only code that writes facts. It runs after every turn (an after_agent hook), checks every
+the only code that writes facts. It runs after every turn (write_after_turn), checks every
 candidate again, and writes each one with one Cypher query, keeping the quote and the chat on the edge.
 Read tools use the read-only login. Every Cypher a read runs is kept in QUERY_LOG,
 so the stage runner can show it.
@@ -16,22 +16,14 @@ import re
 import uuid
 from typing import Literal, get_args
 
-from langchain.agents.middleware import AgentState, after_agent
-from langchain.tools import ToolRuntime, tool
-from langchain_core.messages import HumanMessage
-from langchain_core.prompts import PromptTemplate
-from langchain_falkordb import FalkorDBGraph
-from langchain_falkordb.chains import FalkorDBQAChain
-from langgraph.config import get_config
-from typing_extensions import NotRequired
-
+import llm
 from store import ADMIN, CATALOG, DAY_MS, HOST, PORT, READER, graph_name, now_ms
 
-Size = Literal["XS", "S", "M", "L", "XL"]  # the schema is the write policy
+Size = Literal["XS", "S", "M", "L", "XL"]  # the only sizes that can be saved
 Style = Literal["casual", "formal", "outdoor", "sporty"]
 Role = Literal["sister", "brother", "cousin", "partner", "parent", "child", "friend"]
 RETURN_DAYS = 30
-CYPHER_PROMPT = PromptTemplate.from_template("""Write one read-only Cypher query for FalkorDB that answers the question.
+CYPHER_PROMPT = ("""Write one read-only Cypher query for FalkorDB that answers the question.
 Schema:
 {schema}
 Rules:
@@ -61,7 +53,7 @@ REL = re.compile(r"-\s*\[([^\]]*)\]\s*-")  # -[ ... ]- ; a list index like x[0] 
 BARE = re.compile(r"\)\s*<?--?>?\s*\(")  # (a)-->(b): an edge with no brackets
 INNER = re.compile(r"^\s*(\w+)?\s*(?::\s*([\w|:\s]+?))?\s*(\{.*\})?\s*(\*[\d.]*)?\s*$", re.S)
 MEMORY_LABELS = {"Person", "Size", "Style", "Order", "Item"}  # what a model-written query may read
-PRIVATE = re.compile(r"\b(Candidate|Checkpoint\w*)\b", re.I)  # staged facts and the stored chat: never read by the model
+PRIVATE = re.compile(r":\s*(Candidate|Chat|Message)\b", re.I)  # staged facts and the stored chat: never read by the model
 NODE = re.compile(r"(?<![\w)\]])\(\s*(\w*)\s*((?:[:|]\s*\w+\s*)*)(\{[^{}]*\})?\s*\)")  # (p), (p:Person {..}), ()
 CLAUSE_END = r"(?=\b(?:RETURN|WITH|MATCH|OPTIONAL|ORDER|UNWIND|LIMIT|SKIP|UNION|CALL)\b|$)"
 
@@ -112,7 +104,7 @@ def _returns_both(rest, names):
 
 def _outside_memory(cy):
     """None if every node the query reads is a memory node, else why not. The customer's graph also
-    holds staged facts (Candidate) and the stored chat (Checkpoint...): unchecked text, not memory."""
+    holds staged facts (Candidate) and the stored chat (Chat, Message): unchecked text, not memory."""
     if PRIVATE.search(cy):
         return "the query reads staged facts or the stored chat; read only the labels in the schema"
     nodes = [(m, re.findall(r"\w+", m.group(2))) for m in NODE.finditer(cy)]
@@ -153,13 +145,7 @@ def missing_current(cypher):
 
 
 # ---------------------------------------------------------------- graphs
-class ReadOnlyFalkorDBGraph(FalkorDBGraph):
-    """Sends only GRAPH.RO_QUERY, names each column, and uses a fixed schema written in code.
-
-    The stock class refreshes the schema with write queries (they fail on the read-only login)
-    and returns bare rows, so the QA chain's answer step cannot read them.
-    """
-    SCHEMA = """Node labels and properties:
+SCHEMA = """Node labels and properties:
   Person {name, me}  (me = true only for the customer; the customer is "I" / "me")
   Size {name}  (XS, S, M, L, XL, OS)
   Style {name}  (casual, formal, outdoor, sporty)
@@ -174,23 +160,22 @@ Relationships:
 current = true means the fact is true now; ended facts have current = false and until set.
 quote = the customer's own words that stated the fact (facts from chat only)."""
 
-    def refresh_schema(self):
-        self.schema = self.SCHEMA
 
-    def query(self, query, params=None):
-        if why := missing_current(query):
-            QUERY_LOG.append((f"// refused: {why}\n{query.strip()}", []))
-            raise ValueError(why)
-        res = self._graph.ro_query(query, params or {}, timeout=1000)
-        cols = [h[1] for h in res.header]
-        rows = [{c: _plain(v) for c, v in zip(cols, r)} for r in res.result_set]
-        QUERY_LOG.append((query.strip(), rows))
-        ASK_LOG.append((query.strip(), rows))
-        return rows
+def run_model_query(rg, cypher):
+    """Run a query the model wrote: checked first, read-only login, read-only command, one second at most."""
+    if why := missing_current(cypher):
+        QUERY_LOG.append((f"// refused: {why}\n{cypher.strip()}", []))
+        raise ValueError(why)
+    res = rg.ro_query(cypher, timeout=1000)
+    cols = [h[1] for h in res.header]
+    rows = [{c: _plain(v) for c, v in zip(cols, r)} for r in res.result_set]
+    QUERY_LOG.append((cypher.strip(), rows))
+    ASK_LOG.append((cypher.strip(), rows))
+    return rows
 
 
 def _plain(v):
-    """A node or edge becomes its properties, so the QA chain's answer step can read it."""
+    """A node or edge becomes its properties, so the agent can read it."""
     if hasattr(v, "properties"):
         return dict(v.properties)
     if isinstance(v, list):
@@ -231,7 +216,7 @@ def profile_text(rg):
             f"read sizes and gifts with a tool): {', '.join(people) or 'none'}.")
 
 
-# ---------------------------------------------------------------- the door: checks before a fact is staged
+# ---------------------------------------------------------------- checks before a fact is staged
 def _text(content):
     """Message content as text: a string, or a list of content blocks."""
     if isinstance(content, str):
@@ -274,11 +259,6 @@ def check_write(last_message, quote, new_name=None, value=None):
     return None
 
 
-def last_human(runtime: ToolRuntime) -> str:
-    msgs = runtime.state["messages"]
-    return next((_text(m.content) for m in reversed(msgs) if isinstance(m, HumanMessage)), "")
-
-
 def known(g, person, also=()):
     """A person with a current FAMILY edge from the customer (or one in `also`)."""
     return person in also or bool(g.ro_query(
@@ -292,18 +272,21 @@ def staged_family(g, person, thread):
                            "RETURN c LIMIT 1", {"n": person, "t": thread}).result_set)
 
 
+STAGE = """CREATE (:Candidate {id:$id, kind:$kind, person:$person, value:$value, quote:$quote,
+               thread:$thread, status:'staged', staged_at:$ts})"""
+
+
 def stage(g, kind, person, value, quote, thread, ts=None):
     """Write one candidate, not a fact. Returns its id."""
     cid = uuid.uuid4().hex[:12]
-    g.query("""CREATE (:Candidate {id:$id, kind:$kind, person:$person, value:$value, quote:$quote,
-               thread:$thread, status:'staged', staged_at:$ts})""",
+    g.query(STAGE,
             {"id": cid, "kind": kind, "person": person, "value": value, "quote": quote, "thread": thread,
              "ts": ts or now_ms()})
     return cid
 
 
-def door(g, last_message, kind, person, value, quote, thread, new_name=None):
-    """At the door: a refusal goes back to the agent in the same turn, so it can fix the call."""
+def check_and_stage(g, last_message, kind, person, value, quote, thread, new_name=None):
+    """Check, then stage: a refusal goes back to the agent in the same turn, so it can fix the call."""
     reason = check_write(last_message, quote, new_name, None if kind == "gift" else value)
     if not reason and kind == "gift" and person == "me":
         reason = "a gift is for another person"
@@ -513,43 +496,61 @@ def promote_report():
     return lines + [f"ALARM: {a}" for a in ALARM_LOG]
 
 
-def thread_texts(saver):
-    """texts(thread) from the checkpointer: what a queue or cron job uses once the turn is over.
-    (Inside the turn the saver is a step behind, so the hook uses the turn's own messages.)"""
-    def texts(thread):
-        tup = saver.get_tuple({"configurable": {"thread_id": thread}})
-        msgs = tup.checkpoint["channel_values"].get("messages", []) if tup else []
-        return [_text(m.content) for m in msgs if isinstance(m, HumanMessage)]
-    return texts
+# ---------------------------------------------------------------- the chat itself, in the customer's graph
+SAVE_MESSAGE = """MERGE (c:Chat {id:$chat})
+                  WITH c OPTIONAL MATCH (c)-[:HAS]->(m:Message)
+                  WITH c, count(m) AS n
+                  CREATE (c)-[:HAS]->(:Message {n:n, role:$role, text:$text, at:$ts})"""
+READ_CHAT = """MATCH (:Chat {id:$chat})-[:HAS]->(m:Message)
+               RETURN m.role, m.text ORDER BY m.n"""
 
 
-class MemoryState(AgentState):
-    memory_note: NotRequired[str]
+def save_message(graph, chat_id, role, text):
+    graph.query(SAVE_MESSAGE, {"chat": chat_id, "role": role, "text": text, "ts": now_ms()})
 
 
-def promote_after_turn(customer_id, saver):
-    """The after_agent hook: promote this chat's candidates after every turn. Leftovers from other
-    chats wait for a queue or cron job, which runs promote() for the whole customer.
-    Any error is logged and raised as an alarm; candidates stay staged for the retry; the reply always returns."""
-    g, stored = write_graph(customer_id), thread_texts(saver)
+def read_chat(graph, chat_id):
+    """A stored chat, as the list of messages a model call takes."""
+    rows = graph.ro_query(READ_CHAT, {"chat": chat_id}).result_set
+    return [{"role": role, "content": text} for role, text in rows]
 
-    @after_agent(state_schema=MemoryState)
-    def promote_step(state, runtime):
-        here = get_config()["configurable"]["thread_id"]
-        mine = [_text(m.content) for m in state["messages"] if isinstance(m, HumanMessage)]
-        try:
-            _, results = promote(g, lambda t: mine if t == here else stored(t), thread=here)
-        except PromoteAlarm as e:  # loud, but the customer still gets the reply
-            log.error("%s", e)
-            ALARM_LOG.append(str(e))
-            results = e.results
-        except Exception as e:  # noqa: BLE001 - e.g. the database is down: alarm, keep the reply
-            log.exception("promote failed")
-            ALARM_LOG.append(f"promote failed: {type(e).__name__}: {e}; candidates stay staged for the retry")
-            results = []
-        refused = [f"{c['kind']} {c['person']} {c['value']}: {why}" for c, s, why in results if s == "rejected"]
-        return {"memory_note": ("Not kept from your last turn: " + "; ".join(refused)) if refused else ""}
-    return promote_step
+
+def chat_texts(g):
+    """texts(chat) -> the customer's own messages in that chat, to check each quote against."""
+    return lambda chat: [m["content"] for m in read_chat(g, chat) if m["role"] == "user"]
+
+
+def clear_logs():
+    """The read and write logs start empty for each message."""
+    for one in (QUERY_LOG, ASK_LOG, PROMOTE_LOG, ALARM_LOG):
+        one.clear()
+
+
+def write_after_turn(g, chat_id):
+    """After every turn: promote this chat's candidates. Leftovers from other chats wait for a queue or
+    cron job, which runs promote() for the whole customer. Any error is logged and kept as an alarm;
+    candidates stay staged for the retry; the reply always returns.
+    Returns [(candidate, status, outcome or reason), ...]. Facts it refused become the chat's memory note."""
+    try:
+        _, results = promote(g, chat_texts(g), thread=chat_id)
+    except PromoteAlarm as e:  # loud, but the customer still gets the reply
+        log.error("%s", e)
+        ALARM_LOG.append(str(e))
+        results = e.results
+    except Exception as e:  # noqa: BLE001 - e.g. the database is down: alarm, keep the reply
+        log.exception("promote failed")
+        ALARM_LOG.append(f"promote failed: {type(e).__name__}: {e}; candidates stay staged for the retry")
+        return []
+    refused = [f"{c['kind']} {c['person']} {c['value']}: {why}" for c, s, why in results if s == "rejected"]
+    g.query("MERGE (c:Chat {id:$chat}) SET c.memory_note = $note",
+            {"chat": chat_id, "note": ("Not kept from your last turn: " + "; ".join(refused)) if refused else ""})
+    return results
+
+
+def memory_note(g, chat_id):
+    """Facts from the last turn of this chat that were not kept, and why. Empty if none."""
+    rows = g.ro_query("MATCH (c:Chat {id:$chat}) RETURN c.memory_note", {"chat": chat_id}).result_set
+    return rows[0][0] if rows and rows[0][0] else ""
 
 
 def find_items(g, item):
@@ -595,80 +596,23 @@ def do_swap_options(g, cat, item, today):
             + (f"{RETURN_DAYS - days} days left." if days <= RETURN_DAYS else "the window is closed."))
 
 
-def do_ask_memory(qa, question):
-    """One retry: if the model's query fails, or skips the current filter, it sees why and writes a corrected one."""
-    try:
-        out = qa.invoke({"query": question})
-    except Exception as e:  # noqa: BLE001 - a bad model-written query must not stop the chat
+def write_query(model, question):
+    """The model writes one read-only Cypher query for the question. Returns the query text."""
+    prompt = CYPHER_PROMPT.format(schema=SCHEMA, question=question)
+    out = model.chat.completions.create(model=llm.NAME, messages=[{"role": "user", "content": prompt}])
+    text = (out.choices[0].message.content or "").strip()
+    return re.sub(r"^```(?:cypher)?\s*|\s*```$", "", text).strip()
+
+
+def do_ask_memory(model, rg, question):
+    """The model writes the query; the app checks it and runs it with the read-only login.
+    One retry: if the query fails, or skips the current filter, the model sees why and writes a corrected one."""
+    ask = question
+    for _ in range(2):
+        cypher = write_query(model, ask)
         try:
-            out = qa.invoke({"query": f"{question}\n(The last query failed with: {str(e)[:300]}. "
-                                      "Write a corrected query.)"})
-        except Exception as e2:  # noqa: BLE001
-            return f"query failed: {type(e2).__name__}: {str(e2)[:200]}"
-    rows = out["intermediate_steps"][1]["context"] if len(out["intermediate_steps"]) > 1 else []
-    return f"answer: {out['result']}\nrows: {rows}"
-
-
-# ---------------------------------------------------------------- the tools
-def make_tools(customer_id: int, qa_llm):
-    """Tools for one customer. customer_id comes from the login, never from the model.
-    The write tools stage a candidate; promote_after_turn() writes the facts."""
-    g = write_graph(customer_id)
-    rg = read_graph(graph_name(customer_id))
-    cat = read_graph(CATALOG)
-    qa = FalkorDBQAChain.from_llm(
-        qa_llm, graph=ReadOnlyFalkorDBGraph(graph_name(customer_id), host=HOST, port=PORT, **READER),
-        cypher_prompt=CYPHER_PROMPT, allow_dangerous_requests=True, return_intermediate_steps=True)
-
-    def at_door(runtime, kind, person, value, quote, new_name=None):
-        thread = runtime.config["configurable"]["thread_id"]
-        return door(g, last_human(runtime), kind, person, value, quote, thread, new_name)
-
-    @tool
-    def save_size(person: str, size: Size, quote: str, runtime: ToolRuntime) -> str:
-        """Save the clothing size a person wears now. person is "me" for the customer, or a
-        person's first name. Call it directly: people from earlier chats are already saved, and
-        it says if the person is unknown. quote: the customer's exact words that state it."""
-        return at_door(runtime, "size", person, size, quote)
-
-    @tool
-    def save_family(name: str, role: Role, quote: str, runtime: ToolRuntime) -> str:
-        """Save a person in the customer's life: their first name and role. quote: the exact words."""
-        return at_door(runtime, "family", name, role, quote, new_name=name)
-
-    @tool
-    def like_style(style: Style, quote: str, runtime: ToolRuntime) -> str:
-        """Save a style the customer likes in general. Standing preferences only: not a
-        one-off need for a single event. quote: the exact words."""
-        return at_door(runtime, "like", "me", style, quote)
-
-    @tool
-    def forget_style(style: Style, quote: str, runtime: ToolRuntime) -> str:
-        """The customer no longer likes a style. The fact is ended and kept as history. quote: the exact words."""
-        return at_door(runtime, "forget", "me", style, quote)
-
-    @tool
-    def mark_gift(item: str, person: str, quote: str, runtime: ToolRuntime) -> str:
-        """The customer says an item they ordered was a gift for someone: save it. item: the
-        item's name in their words, e.g. "denim jacket". person: a known person. quote: the exact words."""
-        return at_door(runtime, "gift", person, item, quote)
-
-    @tool
-    def my_orders() -> str:
-        """The customer's orders: items, the size bought, order and return dates (epoch ms)."""
-        return str(do_my_orders(rg))
-
-    @tool
-    def swap_options(item: str) -> str:
-        """The customer wants to swap or exchange a gift they bought. item: its name in their words,
-        e.g. "jacket". Returns who it was for, their size now, stock in that size, and the return window."""
-        return do_swap_options(rg, cat, item, now_ms())
-
-    @tool
-    def ask_memory(question: str) -> str:
-        """Answer an open question about the customer's people, gifts, returns or sizes with a
-        read-only query. Not for swaps or exchanges: use swap_options, which also checks stock
-        and the return window. Returns the answer and the rows it read."""
-        return do_ask_memory(qa, question)
-
-    return [save_size, save_family, like_style, forget_style, mark_gift], [my_orders, swap_options, ask_memory]
+            return f"query: {cypher}\nrows: {run_model_query(rg, cypher)[:20]}"
+        except Exception as e:  # noqa: BLE001 - a bad model-written query must not stop the chat
+            why = f"{type(e).__name__}: {str(e)[:200]}"
+            ask = f"{question}\n(The last query failed with: {why}. Write a corrected query.)"
+    return f"query failed: {why}"

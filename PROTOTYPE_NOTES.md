@@ -1,7 +1,7 @@
 # Build notes
 
-Facts checked while building the store demo. Versions: FalkorDB 6.0.4, langchain 1.4.9,
-langgraph 1.2.20, langchain-falkordb 0.2.0, falkordb-py 1.8.1, Python 3.12.
+Facts checked while building the store demo. Versions: FalkorDB 6.0.4, falkordb-py 1.8.2,
+openai 3.46.0, pydantic 2.14.3, Python 3.12.
 Since 2026-12-07 the demo runs FalkorDB 6.2.1 (image `6.2.1-redis`) and falkordb-py 1.8.2; the notes below
 were checked on 6.0.4. Checked again on 6.2.1: still no `datetime()`; `MATCH (p:Person {name: c.person})`
 now matches.

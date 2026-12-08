@@ -1,5 +1,5 @@
 """The stage runner: one beat per command. It sends the customer's message to the agent with a
-thread_id and prints the reply, the Cypher each read ran, and the rows, then what the promote step
+chat id and prints the reply, the Cypher each read ran, and the rows, then what the promote step
 kept or refused after the turn (and an ALARM line if it left work undone). No times, no counts of
 calls or tokens.
 
@@ -11,8 +11,7 @@ import sys
 sys.path.insert(0, "steps")
 import memory as M  # noqa: E402
 from agent import build_agent, chat  # noqa: E402
-from langchain_falkordb.checkpoint import FalkorDBSaver  # noqa: E402
-from store import ADMIN, HOST, PORT, admin_db, graph_name, reset_customer  # noqa: E402
+from store import admin_db, graph_name, reset_customer  # noqa: E402
 
 ev = __import__("6_evals")
 live = __import__("agent_live")
@@ -104,9 +103,8 @@ elif beat == "promote":  # no model: the real bad call from a test run (PROTOTYP
     M.ALARM_LOG.clear()
     print('Replay: save_family(name="Chloe", role="friend", quote="Chloe is a medium now")')
     cid = M.stage(emma, "family", "Chloe", "friend", "Chloe is a medium now", "chat-2")
-    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(EMMA), **ADMIN)
     try:  # the path a queue or cron job takes: read the stored chat, then promote
-        M.promote(emma, M.thread_texts(saver), only={cid})  # this replay only: rehearsals don't stack
+        M.promote(emma, M.chat_texts(emma), only={cid})  # this replay only: rehearsals don't stack
     except M.PromoteAlarm as e:
         M.ALARM_LOG.append(str(e))
     memory()
