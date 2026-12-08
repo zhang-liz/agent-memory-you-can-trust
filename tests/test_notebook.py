@@ -134,9 +134,11 @@ assert len(tagged) == 5 and all(re.search(r"^chat\(", c.source, re.M) for c in t
 assert sum(bool(re.search(r"^chat\(", c.source, re.M)) for c in code) == 5
 
 # the agent's build call shown in the notebook names only parts that steps/agent.py really has
-wiring = next(c.source for c in nb.cells if c.cell_type == "markdown" and "create_agent(model" in c.source)
+wiring = next(c.source for c in nb.cells if c.cell_type == "markdown" and "create_agent(" in c.source)
 agent_py = (ROOT / "steps" / "agent.py").read_text()
-for part in ("create_agent(", "tools=writes + reads", "checkpointer=saver", "load_profile", "with_profile",
+for part in ("create_agent(", "tools=writes + reads", "checkpointer=saver", "load_profile", "with_profile", "one_call_at_a_time",
+             "ToolErrorMiddleware(", "ModelCallLimitMiddleware(", "@before_agent(state_schema=ProfileState)",
+             "def load_profile(state, runtime):", 'return {"profile": profile_text(read_graph(graph))}',
              "promote_after_turn(customer_id, saver)"):
     assert part in wiring and part in agent_py, part
 assert (ROOT / "docs" / "how-it-fits.png").exists(), "the picture of the parts"
