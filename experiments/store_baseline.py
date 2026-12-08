@@ -5,7 +5,7 @@ langmem's manage and search tools (LangChain's memory library). Orders and stock
 the same order system and catalog as the graph agent. Question: does the Store give a
 wrong answer that the graph agent does not?
 
-    uv run --with langmem python experiments/store_baseline.py [runs]
+    uv run --with langmem --with "langchain==1.4.9" --with "langchain-openai==1.7.4" --with "langgraph==1.2.20" python experiments/store_baseline.py [runs]
 """
 import os
 import re
@@ -16,16 +16,34 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "steps"))
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
 from langchain.tools import tool
+from langchain_core.callbacks import BaseCallbackHandler
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.store.memory import InMemoryStore
 from langmem import create_manage_memory_tool, create_search_memory_tool
 
+import budget
 import memory as M
-from budget import Budget, spent
+from budget import spent
 from store import DAY_MS, graph_name, now_ms, reset_customer
 M_NOW = r"(?<!['’])\bM\b|(?i:medium)"  # size M or "medium"; not the m in "I'm" (case-sensitive M)
 
 live = __import__("agent_live")
+
+
+class Budget(BaseCallbackHandler):
+    """The hard dollar stop around each model call (steps/budget.py)."""
+    raise_error = True  # LangChain only logs callback errors unless this is set
+
+    def on_chat_model_start(self, *a, **k):
+        budget.check()
+
+    def on_llm_end(self, response, **k):
+        for gen in response.generations:
+            for g in gen:
+                u = getattr(getattr(g, "message", None), "usage_metadata", None) or {}
+                budget.charge(u.get("input_tokens", 0), u.get("output_tokens", 0))
+
+
 NS = ("memories", "c1")  # one namespace per customer: the Store's isolation
 PROMPT = """You are the store's shopping assistant for one signed-in customer, Emma.
 Memory: when the customer states a lasting fact about themselves or their people (sizes,

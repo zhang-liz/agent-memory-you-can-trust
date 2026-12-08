@@ -54,20 +54,22 @@ uv run python stage.py behavior   # 5 checks on the agent's replies
 ```
 
 Each beat prints what the promote step kept or refused after the turn. Here promote runs after
-every turn (`after_agent`), for that chat's candidates only. A queue or cron job runs it for the whole
+every turn (`memory.write_after_turn`), for that chat's candidates only. A queue or cron job runs it for the whole
 customer, one promote per customer at a time, and picks up what other chats left staged.
 
 ## What is where
 
 | File | What it shows |
 |---|---|
-| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, a `chat` helper that prints each step of a turn, a `draw` helper that draws the graph, and calls to `steps/memory.py` and `steps/agent.py` |
+| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then the agent itself in plain Python (the prompt, the tools, the loop). No agent framework. It calls `steps/memory.py` for the checks and the write after a turn |
 | `steps/replay.py` | The model's stand-in when there is no model key: a scripted model, in the real agent, makes chat 1 and chat 2's saves through the real tools and write path. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
-| `steps/agent.py` | `create_agent` with `FalkorDBSaver`, middleware, and `build_agent(customer_id)`: the login picks the graph, the model never sees it |
+| `steps/agent.py` | The same agent as the notebook cells, for the tests and the scripts: the prompt, eight tools as plain functions, and one loop that reads memory before a message and writes it after the turn. The login picks the graph, the model never sees it |
+| `steps/llm.py` | The model client: one setting (`MODEL`), a hard dollar stop on each call |
+| `steps/show.py` | Display code for the notebook: `show` (a table), `draw` (the graph picture), `chat` (the printed steps of a turn) |
 | `steps/memory.py` | The write tools check the quote, then stage a candidate; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |
 | `steps/6_evals.py` | Memory evals as Cypher checks, and the real `CREATE` bug that breaks one |
-| `steps/7_behavior_evals.py` | Behavior checks on the agent's replies; also a LangSmith experiment when `LANGSMITH_API_KEY` is set |
+| `steps/7_behavior_evals.py` | Behavior checks on the agent's replies |
 | `steps/5_multi_agent.py` | Only the supervisor stages; promote is the one writer; the returns subagent only reads (no model needed) |
 | `steps/4b_shared_leak.py` | One shared graph, one forgotten `WHERE` (no model needed) |
 | `steps/0_naive.py` | The same assistant with no memory tools |

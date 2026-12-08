@@ -4,40 +4,41 @@ only the supervisor can stage; the returns subagent only reads; one promote step
 No model: scripted fake models make the tool calls, so this checks the wiring, not behavior.
     uv run python steps/5_multi_agent.py
 """
-from langchain.agents import create_agent
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
-from langchain_core.messages import AIMessage
-from langchain_core.tools import tool
-from langchain_falkordb.checkpoint import FalkorDBSaver
+import json
+from types import SimpleNamespace
+
+from openai.types.chat import ChatCompletionMessage
 
 import memory as M
-from store import ADMIN, HOST, PORT, admin_db, graph_name, load_customer, now_ms
+from agent import READ_TOOLS, WRITE_TOOLS, Agent, chat
+from store import admin_db, graph_name, load_customer, now_ms
 from store_data import customer
 
 
-def build_team(customer_id: int, supervisor_model, returns_model, qa_model):
+def build_team(customer_id: int, supervisor_model, returns_model):
     """Both agents get the same customer id from the login, so both use only that customer's graph."""
-    writes, reads = M.make_tools(customer_id, qa_model)  # writes = the staging tools
-    returns_agent = create_agent(returns_model, tools=reads)          # read only
+    returns_agent = Agent(customer_id, returns_model, tools=READ_TOOLS)  # read only
 
-    @tool
-    def returns(task: str) -> str:
+    def returns(turn, task: str) -> str:
         """Hand a return or swap question to the returns agent. It reads; it never stages or writes memory."""
-        return returns_agent.invoke({"messages": [("user", task)]})["messages"][-1].content
+        return dict(returns_agent.turn(f"{turn.chat_id}-returns", task))["reply"]
 
-    saver = FalkorDBSaver(host=HOST, port=PORT, database=graph_name(customer_id), **ADMIN)
-    supervisor = create_agent(supervisor_model, tools=writes + [returns], checkpointer=saver,  # the only stager
-                              middleware=[M.promote_after_turn(customer_id, saver)])  # the one writer of facts
-    return supervisor, returns_agent, reads
+    supervisor = Agent(customer_id, supervisor_model, tools=WRITE_TOOLS + [returns])  # the only stager
+    return supervisor, returns_agent, READ_TOOLS
 
 
-class Fake(GenericFakeChatModel):
-    def bind_tools(self, tools, **kw):  # scripted replies; no need to pick from the tools
-        return self
+def fake(*script):
+    """A scripted model client: each call returns the next item, a (tool name, args) pair or a closing text."""
+    items = iter(script)
 
+    def create(**kw):
+        item = next(items)
+        calls = None if isinstance(item, str) else [{"id": f"c{len(script)}", "type": "function",
+                                                    "function": {"name": item[0], "arguments": json.dumps(item[1])}}]
+        reply = ChatCompletionMessage(role="assistant", content=item if calls is None else None, tool_calls=calls)
+        return SimpleNamespace(choices=[SimpleNamespace(message=reply)], usage=None)
 
-def call(name, args, i):
-    return AIMessage("", tool_calls=[{"name": name, "args": args, "id": f"c{i}"}])
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
 
 
 if __name__ == "__main__":
@@ -54,21 +55,19 @@ if __name__ == "__main__":
     M.save(g, "gift", "Chloe", "denim jacket", "The denim jacket was a gift for Chloe", ts=t + 2)
     other_before = db.select_graph(graph_name(OTHER)).ro_query("MATCH (n) RETURN count(n)").result_set
     try:
-        sup = Fake(messages=iter([call("save_size", {"person": "Noah", "size": "XL",
-                                                     "quote": "Noah wears an XL now"}, 0),
-                                  call("returns", {"task": "Can she swap the denim jacket, item i1?"}, 1),
-                                  AIMessage("Yes, swap to M.")]))
-        sub = Fake(messages=iter([call("swap_options", {"item": "denim jacket"}, 2),
-                                  AIMessage("Chloe wears M now and M is in stock: swap is fine.")]))
-        supervisor, returns_agent, reads = build_team(ME, sup, sub, Fake(messages=iter([])))
-        out = supervisor.invoke({"messages": [("user", "Noah wears an XL now. Can I swap the jacket I bought my "
-                                                       "sister for her size?")]},
-                                {"configurable": {"thread_id": "team-1"}})
-        tool_out = [m.content for m in out["messages"] if m.type == "tool"]
+        sup = fake(("save_size", {"person": "Noah", "size": "XL", "quote": "Noah wears an XL now"}),
+                   ("returns", {"task": "Can she swap the denim jacket, item i1?"}),
+                   "Yes, swap to M.")
+        sub = fake(("swap_options", {"item": "denim jacket"}),
+                   "Chloe wears M now and M is in stock: swap is fine.")
+        supervisor, returns_agent, reads = build_team(ME, sup, sub)
+        chat(supervisor, "team-1", "Noah wears an XL now. Can I swap the jacket I bought my sister for her size?")
+        tool_out = [data for step, data in supervisor.steps if step == "tool result"]
         print("tool replies (staging, then the returns agent):", tool_out)
-        sub_tools = {t.name for t in reads}
+        sub_tools = {t.__name__ for t in reads}
         write_names = {"save_size", "save_family", "like_style", "forget_style", "mark_gift"}
         assert not sub_tools & write_names, "the returns agent has no write tool"
+        assert not {t.__name__ for t in returns_agent.tools} & write_names, "the returns agent has no write tool"
         swap_rows = [r for q, rows in M.QUERY_LOG for r in rows if "their_size" in r]
         assert swap_rows and swap_rows[0]["their_size"] == "M" and swap_rows[0]["gift_for"] == "Chloe", swap_rows
         assert db.select_graph(graph_name(OTHER)).ro_query("MATCH (n) RETURN count(n)").result_set == other_before

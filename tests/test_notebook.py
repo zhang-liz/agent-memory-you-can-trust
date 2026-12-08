@@ -54,8 +54,9 @@ def squash(s):
     return " ".join(s.split())
 
 # The notebook shows how to build it the right way, step by step. No cell shows a failure on purpose.
-# The code is in the cells, as in the reference notebooks: no helper file, no printouts of repo files.
-BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", "missing_current(", ".check_and_stage(", ".stage(",
+# The code is in the cells, as in the reference notebooks: the queries, the tools and the agent loop.
+# Only display code (a table, the picture, the printed steps) is in steps/show.py. No printouts of repo files.
+BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", "missing_current(", ".stage(",
                    "promote_now(", "behavior(", "src(", "import nb", "from nb", "recover(")
 for c in nb.cells:
     if c.cell_type == "code":
@@ -63,7 +64,7 @@ for c in nb.cells:
     else:
         assert not re.search(r"^#.*\bfail", c.source, re.I | re.M), f"a heading names a failure:\n{c.source}"
 heads = [line for c in nb.cells if c.cell_type == "markdown" for line in c.source.splitlines() if line.startswith("## ")]
-assert heads[:3] == ["## 1. Set up FalkorDB", "## 2. Connect the agent", "## 3. Use the memory"], heads
+assert heads[:3] == ["## 1. Set up FalkorDB", "## 2. Build the agent", "## 3. Use the memory"], heads
 assert not (ROOT / "nb.py").exists(), "the notebook has no helper file"
 markdown = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
 
@@ -104,26 +105,24 @@ assert "WEARS_SIZE {current, since, until, quote}" in markdown, "the data model 
 import memory  # noqa: E402
 picture = [x.split("  ")[0] for c in nb.cells if c.cell_type == "markdown" and "### The data model" in c.source
            for x in c.source.splitlines() if x.startswith("(:")]
-assert len(picture) == 5 and all(x in memory.ReadOnlyFalkorDBGraph.SCHEMA for x in picture), \
+assert len(picture) == 5 and all(x in memory.SCHEMA for x in picture), \
     "the data model picture must be the text the model reads (memory.py SCHEMA)"
 acl = next(x for x in (ROOT / "users.acl").read_text().splitlines() if x.startswith("user reader "))
 rule = " ".join(f for f in acl.split() if not f.startswith((">", "#")))
 assert rule in markdown and "+graph.ro_query" in rule and "-@all" in rule, rule
 assert re.search(r"customer\s*\n\s*Emma\s*$", cell('username="reader"').strip(), re.M)
 
-# 2. Connect the agent: one fact saved by hand through the real write path, the memory text, the prompt, the tools
+# 2. Build the agent: one fact saved by hand through the real write path, the memory text, the prompt, the tools, the loop
 assert cell("emma.query(WRITE_LIKE").strip() == "promoted"
 staged = cell("MATCH (c:Candidate {thread:'setup'})")
 assert re.search(r"like\s+casual\s+I like casual stuff\s+promoted", staged), staged
 assert re.search(r"casual\s+True\s+I like casual stuff\s+setup", staged), staged
 texts = [out[i] for i, c in enumerate(code) if "memory.profile_text(emma_reader)" in c.source]
 assert len(texts) == 1 and "Customer: Emma." in texts[0] and "Chloe" not in texts[0], texts
-prompt = cell("print(shop_agent.PROMPT)")
-assert prompt.startswith("You are the store's shopping assistant") and "Never guess a size." in prompt, prompt
-listed = cell("shop_agent.memory_tools(customer_id=1)")
+listed = cell("for tool in WRITE_TOOLS + READ_TOOLS:")
 assert "save_size(person, size, quote)" in listed and "ask_memory(question)" in listed, listed
 assert len(re.findall(r"^\w+\(", listed, re.M)) == 8, listed
-seen = cell("for field, rule in tool.args.items():")
+seen = cell("for field, rule in spec(tool)")
 assert "size : ['XS', 'S', 'M', 'L', 'XL']" in seen and "one-off need" in seen, seen
 
 # 3. Use the memory. The messages typed in the cells are the ones the live runs and the scripted model use
@@ -133,14 +132,20 @@ tagged = [c for c in code if "model" in c.metadata.get("tags", [])]
 assert len(tagged) == 5 and all(re.search(r"^chat\(", c.source, re.M) for c in tagged), "the five cells that call the model"
 assert sum(bool(re.search(r"^chat\(", c.source, re.M)) for c in code) == 5
 
-# the agent's build call shown in the notebook names only parts that steps/agent.py really has
-wiring = next(c.source for c in nb.cells if c.cell_type == "markdown" and "create_agent(" in c.source)
-agent_py = (ROOT / "steps" / "agent.py").read_text()
-for part in ("create_agent(", "tools=writes + reads", "checkpointer=saver", "load_profile", "with_profile", "one_call_at_a_time",
-             "ToolErrorMiddleware(", "ModelCallLimitMiddleware(", "@before_agent(state_schema=ProfileState)",
-             "def load_profile(state, runtime):", 'return {"profile": profile_text(read_graph(graph))}',
-             "promote_after_turn(customer_id, saver)"):
-    assert part in wiring and part in agent_py, part
+# the agent is built in the cells: the prompt, the chat storage, the tools, what the model sees, the loop, the agent.
+# Each line of those cells is a line of steps/agent.py or steps/memory.py, so the notebook and the repo cannot drift.
+repo_lines = {line.strip() for f in ("agent.py", "memory.py") for line in (ROOT / "steps" / f).read_text().splitlines()}
+NOTEBOOK_ONLY = ("for tool in WRITE_TOOLS + READ_TOOLS:", 'print(f"{tool.__name__}(', "agent = Agent(customer_id=1)")
+for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_size(", "def my_orders(", "def arguments(tool):",
+               "def run_turn(agent, chat_id, message):", "class Agent:"):
+    built = [c.source for c in code if marker in c.source]
+    assert len(built) == 1, f"one cell builds {marker!r}"
+    for line in built[0].splitlines():
+        assert line.strip() in repo_lines or line.strip().startswith(NOTEBOOK_ONLY), f"not in the repo: {line!r}"
+loop = next(c.source for c in code if "def run_turn(" in c.source)
+for step in ("# 1. BEFORE the message: read memory", "# 2. the model works, one tool call at a time",
+             "# 3. AFTER the turn: write the staged facts"):
+    assert step in loop, step
 assert (ROOT / "docs" / "how-it-fits.png").exists(), "the picture of the parts"
 
 # each chat prints its steps in order: the read before the message, the tool calls, the reply, the write after
@@ -159,11 +164,10 @@ assert flat(memory.WRITE["size"]) in flat(markdown), "the size update query show
 assert any("image/png" in o.get("data", {}) for c in code if "how-it-fits.png" in c.source for o in c.outputs), "the picture of the parts"
 assert "Messages in chat 3 before this one: 0" in cell('chat(agent, "chat-3"'), "chat 3 starts empty"
 
-tool_text = next(c.source for c in nb.cells if c.cell_type == "markdown" and "def save_size(" in c.source)
-shown = tool_text.split("```python")[1].split("```")[0]
-memory_py = flat((ROOT / "steps" / "memory.py").read_text())
-for line in shown.strip().splitlines():
-    assert flat(line) in memory_py or not line.strip(), line   # each line of the tool shown is a line of the repo
+import show  # noqa: E402  (display code only)
+assert flat(show.MEMORY_EDGES) in flat(markdown), "the query behind the picture is shown"
+for name in ("def show(", "def table(", "def draw(", "def chat("):
+    assert not [c for c in code if name in c.source], f"display code is in steps/show.py: {name}"
 
 # the pictures: Emma's graph three times (after the first fact, chat 1, chat 2) and Bob's graph once
 drawn = [c for c in code if re.search(r"^draw\((emma|bob)", c.source, re.M)]
@@ -184,8 +188,8 @@ assert re.search(r"outdoor\s+False\s+[A-Z][a-z]{2} \d\d", changed) and re.search
 
 # Bob's graph has none of Emma's memories; the stored chat is read back; the four state checks pass
 assert cell("show(bob, ").strip() == "(no rows)"
-back = cell('shop_agent.chat_history(customer_id=1, thread_id="chat-1"')
-assert back.startswith("Customer:") and "I wear a medium" in back and "Agent:" in back, back
+back = cell('for message in read_chat(emma, "chat-1"):')
+assert back.startswith("user:") and "I wear a medium" in back and "assistant:" in back, back
 typed_checks = literal("CHECKS = {", "CHECKS")
 assert {k: squash(v) for k, v in typed_checks.items()} == {k: squash(ev.CHECKS[k]) for k in ev.STAGE}, \
     "the checks typed in the notebook must be the four stage checks in steps/6_evals.py"
@@ -195,7 +199,7 @@ assert cell("db.close()").strip() == "Done.", "the closing cell"
 
 # chat 3 with no model: the scripted model calls the real swap tool, so the next cell prints real reads
 turn3 = cell('chat(agent, "chat-3"')   # a new agent object: what it knows comes from the graph
-assert "shop_agent.build_agent(customer_id=1)" in next(c.source for c in code if 'chat(agent, "chat-3"' in c.source)
+assert "agent = Agent(customer_id=1)" in next(c.source for c in code if 'chat(agent, "chat-3"' in c.source)
 before3 = squash(turn3.split("CUSTOMER")[0])
 assert "Chloe (sister)" in before3 and "own size: M" in before3, turn3
 assert "a scripted model called the swap tool" in turn3 and "nothing to write" in turn3, turn3
@@ -216,8 +220,8 @@ assert len(last.source.splitlines()) <= 25, "the optional section stays small"
 whole = "\n".join(c.source for c in nb.cells)
 assert not re.search(r"\b(priya|maya|alice|acme|sarah chen)\b", whole + everything, re.I), "a banned name"
 
-# no output line reports a failure. (Not covered here: on a real model error chat() returns one plain
-# line, "The model call did not finish". That is a real event on stage, not a cell made to fail.)
+# no output line reports a failure. (Not covered here: on a real model error chat() prints one plain
+# line, "The model did not answer". That is a real event on stage, not a cell made to fail.)
 SHOWS_FAILURE = r"\brejected\b|\brefused\b|\bFAIL\b|\bALARM\b|not saved:"
 for must_fail in ("  rejected   family Chloe friend: the quote does not say 'friend'", "// refused: no current filter",
                   "FAIL  No duplicate current edges", "ALARM: 1 candidate", "not saved: 'L' is not"):
@@ -228,8 +232,8 @@ assert not re.findall(SHOWS_FAILURE, ran), re.findall(SHOWS_FAILURE, ran)
 # nothing on screen that the webinar keeps off screen
 # (the word "Call" alone is fine: the save tool's own docstring says "Call it directly")
 OFF_SCREEN = (r"\b\d+(?:\.\d+)?[ ]?(?-i:ms|s|sec|secs|seconds?)\b|latency|\b\d[\d,.]*\s+(?:\w+[ _])?(?:tokens?|calls?)\b"
-              r"|\$\d|\bUSD\b|langchain|langsmith|langgraph|Traceback")
-for must_fail in ("took 2.1 s", "3 seconds", "12 ms", "0.05 USD", "$0.05", "1200 input_tokens", "5 model calls", "LangGraph"):
+              r"|\$\d|\bUSD\b|Traceback|" + "|".join("lang" + x for x in ("chain", "smith", "graph")))
+for must_fail in ("took 2.1 s", "3 seconds", "12 ms", "0.05 USD", "$0.05", "1200 input_tokens", "5 model calls", "Lang" + "Graph"):
     assert re.search(OFF_SCREEN, must_fail, re.I), must_fail
 for must_pass in ("Call it directly", "WEARS_SIZE  S", "S     False    Dec 06", "add   size me M", "chat-1"):
     assert not re.search(OFF_SCREEN, must_pass, re.I), must_pass

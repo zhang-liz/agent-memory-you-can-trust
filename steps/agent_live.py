@@ -27,16 +27,12 @@ OTHER_CUSTOMERS = ("Bob", "Ellen", "Alex", "Tom", "Ryan", "Karen")
 
 
 def say(agent, thread, text):
-    M.QUERY_LOG.clear()
-    M.ASK_LOG.clear()
-    M.PROMOTE_LOG.clear()
-    M.ALARM_LOG.clear()
     reply = chat(agent, thread, text)
-    calls = [m for m in agent.get_state({"configurable": {"thread_id": thread}}).values["messages"]
-             if m.type == "tool"]
+    names = [data[0] for step, data in agent.steps if step == "tool call"]
+    results = [data for step, data in agent.steps if step == "tool result"]
     print(f"[{thread}] customer: {text}")
-    for m in calls[-8:]:
-        print(f"   {m.name}: {m.content[:160]}")
+    for name, result in list(zip(names, results))[-8:]:
+        print(f"   {name}: {result[:160]}")
     print(f"   agent: {reply}")
     for line in M.promote_report():  # what the promote step kept or refused after the turn
         print(f"   {line}")

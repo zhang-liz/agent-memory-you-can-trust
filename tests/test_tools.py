@@ -3,20 +3,22 @@
     uv run python tests/test_tools.py
 """
 import ast
+import json
+import os
 import pathlib
 import re
 import sys
+from types import SimpleNamespace
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "steps"))
-from langchain.agents import create_agent  # noqa: E402
-from langchain_core.language_models import FakeListChatModel  # noqa: E402
-from langchain_core.language_models.fake_chat_models import GenericFakeChatModel  # noqa: E402
-from langchain_core.messages import AIMessage  # noqa: E402
-from langchain_falkordb.checkpoint import FalkorDBSaver  # noqa: E402
+os.environ["NB_NO_MODEL"] = "1"  # no model call, ever
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "steps"))
+from openai.types.chat import ChatCompletionMessage  # noqa: E402
 from pydantic import ValidationError  # noqa: E402
 
+import agent as A  # noqa: E402
 import memory as M  # noqa: E402
-from store import ADMIN, admin_db, graph_name, load_customer  # noqa: E402
+from store import admin_db, graph_name, load_customer  # noqa: E402
 from store_data import emma  # noqa: E402
 
 TEST_ID = 999_999
@@ -54,9 +56,19 @@ def current_size(person):
     return q("MATCH (p:Person {name:$p})-[:WEARS_SIZE {current:true}]->(z) RETURN z.name", {"p": person})
 
 
-class Fake(GenericFakeChatModel):
-    def bind_tools(self, tools, **kw):  # scripted replies; no need to pick from the tools
-        return self
+def fake_model(*replies):
+    """A model client with the SDK's call. Each reply is a text, or (tool name, arguments) for a tool call.
+    The messages of every call are kept in .seen."""
+    left, seen = list(replies), []
+
+    def create(messages, **kw):
+        seen.append(list(messages))
+        r = left.pop(0)
+        call = None if isinstance(r, str) else [{"id": f"c{len(seen)}", "type": "function",
+                                                 "function": {"name": r[0], "arguments": json.dumps(r[1])}}]
+        msg = ChatCompletionMessage(role="assistant", content=r if isinstance(r, str) else None, tool_calls=call)
+        return SimpleNamespace(choices=[SimpleNamespace(message=msg)], usage=None)
+    return SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)), seen=seen)
 
 
 try:
@@ -215,16 +227,20 @@ try:
              "RETURN count(r)") == [[0]]
 
     # typed arguments: a bad value is a schema error, before any code runs
-    w, r = M.make_tools(TEST_ID, FakeListChatModel(responses=["x"]))
-    save_size = next(x for x in w if x.name == "save_size")
-    like_style = next(x for x in w if x.name == "like_style")
-    for tool_, args in [(save_size, {"person": "me", "size": "XXL", "quote": "x"}),
-                        (like_style, {"style": "punk", "quote": "x"})]:
+    for tool_, args in [(A.save_size, {"person": "me", "size": "XXL", "quote": "x"}),
+                        (A.like_style, {"style": "punk", "quote": "x"})]:
         try:
-            tool_.args_schema.model_validate({**args, "runtime": None})
+            A.arguments(tool_)(**args)
             raise AssertionError("bad value accepted")
         except ValidationError:
             pass
+    assert set(A.arguments(A.save_size).model_fields) == {"person", "size", "quote"}, "the model never sets the turn"
+    assert A.spec(A.like_style)["function"]["parameters"]["properties"]["style"]["enum"] == \
+        ["casual", "formal", "outdoor", "sporty"]
+    turn = A.Turn(g, rg, "t-args", "I like punk stuff", fake_model())
+    bad = A.call_tool(A.WRITE_TOOLS, turn, "like_style", '{"style": "punk", "quote": "I like punk stuff"}')
+    assert bad.startswith("not saved: style"), bad
+    assert q("MATCH (c:Candidate {thread:'t-args'}) RETURN count(c)") == [[0]], "a refused value stages nothing"
     # the agent never writes synced data
     assert q("MATCH ()-[r]->() WHERE r.src = 'sync' AND r.since IS NOT NULL RETURN count(r)") == [[0]]
 
@@ -257,6 +273,11 @@ try:
                    ("MATCH (n) RETURN n", False),
                    ("MATCH (n) WHERE n:Candidate RETURN n.quote", False),
                    ("MATCH (x:Checkpoint) RETURN x", False),
+                   ("MATCH (c:Chat) RETURN c.id", False),
+                   ("MATCH (m:Message) RETURN m.text", False),
+                   ("MATCH (:Chat)-[:HAS]->(m) RETURN m.text", False),
+                   ("MATCH (:Chat {id:'x'})-[:HAS]->(m:Message) RETURN m.text", False),
+                   ("MATCH (n) WHERE n:Message RETURN n.text", False),
                    ("MATCH (n {status:'rejected'}) RETURN n.value", False),
                    ("MATCH (p:Person), (n) RETURN p.name, n", False),
                    ("MATCH (p:Product) RETURN p.name", False),
@@ -265,7 +286,7 @@ try:
                    ("MATCH (i:Item) WHERE i.returned_at IS NULL RETURN collect(i.name) AS kept", True)]:
         assert (M.missing_current(cy) is None) == ok, cy
     examples = [ln[len("Cypher: "):].replace("{{", "{").replace("}}", "}")
-                for ln in M.CYPHER_PROMPT.template.splitlines() if ln.startswith("Cypher: ")]
+                for ln in M.CYPHER_PROMPT.splitlines() if ln.startswith("Cypher: ")]
     assert examples == [
         "MATCH (:Person {me:true})-[:FAMILY {current:true, role:'brother'}]->(p:Person)-[:WEARS_SIZE {current:true}]->"
         "(z:Size) RETURN p.name AS person, z.name AS size",
@@ -277,30 +298,35 @@ try:
     assert "Question: q" in M.CYPHER_PROMPT.format(schema="s", question="q")
 
     # ask_memory with a fake model: bad Cypher returns a string; an unknown person returns rows: []
-    ro_graph = M.ReadOnlyFalkorDBGraph(name, host=M.HOST, port=M.PORT, **M.READER)
-    from langchain_falkordb.chains import FalkorDBQAChain
-
-    def qa(*responses):
-        return FalkorDBQAChain.from_llm(FakeListChatModel(responses=list(responses)), graph=ro_graph,
-                                        allow_dangerous_requests=True, return_intermediate_steps=True)
-    out = M.do_ask_memory(qa("MATCH (n RETURN n"), "bad")
-    assert out == ("query failed: ResponseError: Invalid input 'RETURN': expected ')', errCtx: CYPHER "
-                   "MATCH (n RETURN n, pos 15"), out
-    out = M.do_ask_memory(qa("CREATE (:Person {name:'X'})"), "write")
+    qa = fake_model  # the model's replies are the Cypher text
+    out = M.do_ask_memory(qa("MATCH (n RETURN n", "MATCH (n RETURN n"), rg, "bad")
+    assert out == ("query failed: ResponseError: Invalid input 'RETURN': expected ')', errCtx: "
+                   "MATCH (n RETURN n, pos 8"), out
+    out = M.do_ask_memory(qa("CREATE (:Person {name:'X'})", "CREATE (:Person {name:'X'})"), rg, "write")
     assert out == "query failed: ResponseError: graph.RO_QUERY is to be executed only on read-only queries", out
-    out = M.do_ask_memory(qa("MATCH (:Person {me:true})-[:FAMILY {current:true}]->(p:Person {name:'Jessica'})-[:WEARS_SIZE {current:true}]->(z) RETURN z.name AS size",
-                             "I don't know."), "What size does Jessica wear?")
-    assert out.endswith("rows: []"), out
+    jessica = ("MATCH (:Person {me:true})-[:FAMILY {current:true}]->(p:Person {name:'Jessica'})"
+               "-[:WEARS_SIZE {current:true}]->(z) RETURN z.name AS size")
+    out = M.do_ask_memory(qa(jessica), rg, "What size does Jessica wear?")
+    assert out == f"query: {jessica}\nrows: []", out
+    # a fenced reply is unwrapped
+    out = M.do_ask_memory(qa(f"```cypher\n{jessica}\n```"), rg, "What size does Jessica wear?")
+    assert out == f"query: {jessica}\nrows: []", out
     # T14 integration: the guard refuses the first query, the retry with the reason runs
     M.QUERY_LOG.clear()
-    out = M.do_ask_memory(qa(now_q, good_q, "S"), "What size does my sister wear?")
+    fm = qa(now_q, good_q)
+    out = M.do_ask_memory(fm, rg, "What size does my sister wear?")
     answer, rows = out.split("\n")
-    assert answer == "answer: S" and sorted(ast.literal_eval(rows[len("rows: "):]), key=str) == \
+    assert answer == f"query: {good_q}" and sorted(ast.literal_eval(rows[len("rows: "):]), key=str) == \
         [{"size": "M"}, {"size": "M"}, {"size": "S"}], out  # Chloe S; Zoe and Yara M (sisters from T7, T12)
     assert [cy for cy, _ in M.QUERY_LOG if "// refused" in cy] == \
         [f"// refused: {M.missing_current(now_q)}\n{now_q}"], M.QUERY_LOG
-    out = M.do_ask_memory(qa(now_q, now_q), "What size does my sister wear?")
+    assert M.missing_current(now_q) in fm.seen[1][0]["content"], "the retry shows the model why"
+    out = M.do_ask_memory(qa(now_q, now_q), rg, "What size does my sister wear?")
     assert out == "query failed: ValueError: " + M.missing_current(now_q), out
+    # a model-written query that reads the stored chat is refused, with the reason, and never runs
+    for private in ("MATCH (m:Message) RETURN m.text AS text", "MATCH (c:Chat) RETURN c.id AS id"):
+        out = M.do_ask_memory(qa(private, private), rg, "what did I say?")
+        assert out == "query failed: ValueError: " + M.missing_current(private), out
 
     # T15 the known-people index follows the graph: ended roles go, sizes never show
     text = M.profile_text(rg)
@@ -308,51 +334,58 @@ try:
     assert "Chloe (sister)" in people and "Noah (cousin)" in people and "Noah (friend)" not in people, text
     assert not re.search(r"\b(XS|S|M|L|XL)\b", people), text
 
-    # T16 the after-turn hook catches the alarm and logs it; the customer still gets the reply
-    saver = FalkorDBSaver(host=M.HOST, port=M.PORT, database=name, **ADMIN)
-    like = next(x for x in w if x.name == "like_style")
-
+    # T16 the write after the turn catches the alarm and logs it; the customer still gets the reply
     def agent(style, quote):
-        model = Fake(messages=iter([AIMessage("", tool_calls=[{"name": "like_style", "id": "c1",
-                                                               "args": {"style": style, "quote": quote}}]),
-                                    AIMessage("Noted.")]))
-        return create_agent(model, tools=[like], checkpointer=saver, middleware=[M.promote_after_turn(TEST_ID, saver)])
-    M.ALARM_LOG.clear()
+        model = fake_model(("like_style", {"style": style, "quote": quote}), "Noted.")
+        return A.Agent(TEST_ID, model=model, tools=[A.like_style]), model
+    ag, _ = agent("formal", "I like formal clothes")
     M.WRITE["like"] = "MATCH (c:Candidate) WHERE c.id = $cid AND false RETURN c.status, []"
     try:
-        out = agent("formal", "I like formal clothes").invoke(
-            {"messages": [("user", "I like formal clothes.")]}, {"configurable": {"thread_id": "hook-1"}})
+        out = A.chat(ag, "hook-1", "I like formal clothes.")
     finally:
         M.WRITE["like"] = good
-    assert out["messages"][-1].content == "Noted." and len(M.ALARM_LOG) == 1, M.ALARM_LOG
+    assert out == "Noted." and len(M.ALARM_LOG) == 1, M.ALARM_LOG
+    assert [s for s, _ in ag.steps] == ["read memory", "tool call", "tool result", "reply", "write memory"], ag.steps
     assert q("MATCH (c:Candidate {thread:'hook-1'}) RETURN c.status") == [["failed"]]
+    # the chat is stored in the customer's graph, in order
+    assert M.chat_texts(g)("hook-1") == ["I like formal clothes."]
+    assert [(m["role"], m["content"]) for m in M.read_chat(g, "hook-1")] == \
+        [("user", "I like formal clothes."), ("assistant", "Noted.")]
     # must-pass twin: with the real write, no alarm and the fact lands
-    out = agent("sporty", "I like sporty stuff").invoke(
-        {"messages": [("user", "I like sporty stuff.")]}, {"configurable": {"thread_id": "hook-2"}})
-    assert len(M.ALARM_LOG) == 1 and q("MATCH (:Person {me:true})-[r:LIKES {current:true}]->(:Style {name:'sporty'}) "
-                                       "RETURN r.thread") == [["hook-2"]]
-    # T18 the hook promotes this chat only: a leftover from another chat waits for the queue, and the
-    # memory note speaks only of this chat
+    ag, _ = agent("sporty", "I like sporty stuff")
+    assert A.chat(ag, "hook-2", "I like sporty stuff.") == "Noted." and M.ALARM_LOG == [], M.ALARM_LOG
+    assert q("MATCH (:Person {me:true})-[r:LIKES {current:true}]->(:Style {name:'sporty'}) "
+             "RETURN r.thread") == [["hook-2"]]
+    # T18 the write after the turn covers this chat only: a leftover from another chat waits for the queue,
+    # and the memory note speaks only of this chat
     old = M.stage(g, "family", "Chloe", "friend", "Chloe is a medium now", "old-chat", next(t))
     M.stage(g, "like", "me", "casual", "I like casual stuff", "new-chat", next(t))  # not said in new-chat: rejected
-    out = agent("sporty", "I like sporty stuff").invoke(
-        {"messages": [("user", "I like sporty stuff.")]}, {"configurable": {"thread_id": "new-chat"}})
-    assert cand(old)["status"] == "staged", "the hook left the other chat's candidate for the queue"
-    assert out["memory_note"] == ("Not kept from your last turn: like me casual: the quote 'I like casual stuff' "
-                                  "is not in the customer's messages in new-chat"), out["memory_note"]
+    ag, model = agent("sporty", "I like sporty stuff")
+    A.chat(ag, "new-chat", "I like sporty stuff.")
+    assert cand(old)["status"] == "staged", "the write after the turn left the other chat's candidate for the queue"
+    note = ("Not kept from your last turn: like me casual: the quote 'I like casual stuff' "
+            "is not in the customer's messages in new-chat")
+    assert M.memory_note(g, "new-chat") == note, M.memory_note(g, "new-chat")
+    assert M.memory_note(g, "hook-2") == "" and M.memory_note(g, "no-such-chat") == ""
+    # the next turn of the same chat gets the note in its system prompt; another chat does not
+    ag, model = agent("sporty", "I like sporty stuff")
+    A.chat(ag, "new-chat", "I like sporty stuff.")
+    assert f"Memory note: {note}" in model.seen[0][0]["content"], model.seen[0][0]["content"]
+    ag, model = agent("sporty", "I like sporty stuff")
+    A.chat(ag, "other-chat", "I like sporty stuff.")
+    assert "Memory note" not in model.seen[0][0]["content"]
     counts, _ = M.promote(g, lambda th: [CHAT2], now=lambda: next(t))  # the queue: all chats
     assert counts == {"staged": 1, "promoted": 0, "noop": 0, "superseded": 0, "rejected": 1, "failed": 0,
                       "taken": 0}, counts
     # T19 any error in promote: logged as an alarm, candidates stay staged, the reply still returns
-    M.ALARM_LOG.clear()
     real = M.recheck
     M.recheck = lambda *a, **k: (_ for _ in ()).throw(ConnectionError("database down"))
     try:
-        out = agent("casual", "I like casual clothes").invoke(
-            {"messages": [("user", "I like casual clothes.")]}, {"configurable": {"thread_id": "err-1"}})
+        ag, _ = agent("casual", "I like casual clothes")
+        out = A.chat(ag, "err-1", "I like casual clothes.")
     finally:
         M.recheck = real
-    assert out["messages"][-1].content == "Noted.", out["messages"][-1]
+    assert out == "Noted.", out
     assert M.ALARM_LOG == ["promote failed: ConnectionError: database down; candidates stay staged for the retry"]
     assert q("MATCH (c:Candidate {thread:'err-1'}) RETURN c.status") == [["staged"]]
     _, res = M.promote(g, lambda th: ["I like casual clothes."], now=lambda: next(t), thread="err-1")  # the retry
@@ -392,8 +425,15 @@ try:
     # T17 message content can be a list of blocks
     assert M._text([{"type": "text", "text": "Chloe is a medium now"}]) == "Chloe is a medium now"
     assert M._norm([{"type": "text", "text": "Chloe, M!"}]) == "chloe m" and M._text("x") == "x"
+    # T24 the framework does not come back
+    word = re.compile("|".join(["lang" + x for x in ("chain", "graph", "smith")]), re.I)
+    files = [ROOT / n for n in ("pyproject.toml", "uv.lock", "verify.py", "stage.py")]
+    files += sorted((ROOT / "steps").glob("*.py")) + sorted((ROOT / "tests").glob("*.py"))
+    found = [f"{f.relative_to(ROOT)}:{i}: {ln.strip()[:80]}" for f in files if f.exists()
+             for i, ln in enumerate(f.read_text().splitlines(), 1) if word.search(ln)]
+    assert not found, "the framework is back:\n" + "\n".join(found)
     print("OK: check, stage, promote in one query, supersede (latest valid), people first, re-checks, failed and "
-          "alarm, provenance, ask_memory guard, profile index, hook: this chat only, any error is an alarm; gift slot by item, "
-          "whole-word quotes, no self edge, same fact again")
+          "alarm, provenance, ask_memory guard, profile index, write after the turn: this chat only, any error is an alarm; gift slot by item, "
+          "whole-word quotes, no self edge, same fact again, no framework")
 finally:
     db.select_graph(name).delete()
