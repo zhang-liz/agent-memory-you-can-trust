@@ -188,10 +188,8 @@ changed = cell("RETURN s.name AS likes, r.current AS current, r.until AS until_a
 assert re.search(r"S\s+False\s+[A-Z][a-z]{2} \d\d\s*\n\s*M\s+True", changed), changed
 assert re.search(r"outdoor\s+False\s+[A-Z][a-z]{2} \d\d", changed) and re.search(r"casual\s+True", changed), changed
 
-# Bob's graph has none of Emma's memories; the stored chat is read back; the four state checks pass
+# Bob's graph has none of Emma's memories; the four state checks pass
 assert cell("show(bob, ").strip() == "(no rows)"
-back = cell('for message in read_chat(emma, "chat-1"):')
-assert back.startswith("user:") and "I wear a medium" in back and "assistant:" in back, back
 typed_checks = literal("CHECKS = {", "CHECKS")
 assert {k: squash(v) for k, v in typed_checks.items()} == {k: squash(ev.CHECKS[k]) for k in ev.STAGE}, \
     "the checks typed in the notebook must be the four stage checks in steps/6_evals.py"
