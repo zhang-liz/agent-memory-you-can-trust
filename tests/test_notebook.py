@@ -55,7 +55,7 @@ def squash(s):
 
 # The notebook shows how to build it the right way, step by step. No cell shows a failure on purpose.
 # The code is in the cells, as in the reference notebooks: no helper file, no printouts of repo files.
-BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", "missing_current(", ".door(", ".stage(",
+BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", "missing_current(", ".check_and_stage(", ".stage(",
                    "promote_now(", "behavior(", "src(", "import nb", "from nb", "recover(")
 for c in nb.cells:
     if c.cell_type == "code":
@@ -157,8 +157,14 @@ assert flat(memory.WRITE["size"]) in flat(markdown), "the size update query show
 assert any("image/png" in o.get("data", {}) for c in code if "how-it-fits.png" in c.source for o in c.outputs), "the picture of the parts"
 assert "Messages in chat 3 before this one: 0" in cell('chat(agent, "chat-3"'), "chat 3 starts empty"
 
+tool_text = next(c.source for c in nb.cells if c.cell_type == "markdown" and "def save_size(" in c.source)
+shown = tool_text.split("```python")[1].split("```")[0]
+memory_py = flat((ROOT / "steps" / "memory.py").read_text())
+for line in shown.strip().splitlines():
+    assert flat(line) in memory_py or not line.strip(), line   # each line of the tool shown is a line of the repo
+
 # the pictures: Emma's graph three times (after the first fact, chat 1, chat 2) and Bob's graph once
-drawn = [c for c in code if c.source.strip() in ("draw(emma)", "draw(bob)")]
+drawn = [c for c in code if re.search(r"^draw\((emma|bob)", c.source, re.M)]
 assert len(drawn) == 4 and all(any("image/png" in o.get("data", {}) for o in c.outputs) for c in drawn), "four pictures"
 
 # chat 1: five facts through the real write path, each with its quote

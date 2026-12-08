@@ -1,4 +1,4 @@
-"""Step 4: unit checks for the memory tools, the door, promote and the ask_memory guard. No model, no key.
+"""Step 4: unit checks for the memory tools, the check before a fact is staged, promote and the ask_memory guard. No model, no key.
 
     uv run python tests/test_tools.py
 """
@@ -167,26 +167,26 @@ try:
     # "taken": another run already wrote it, so the write matches nothing and that is no failure
     assert M.write(g, cand(ids[0]), next(t)) == ("taken", "another promote run wrote it")
 
-    # T12 the door: refusals come back in the same turn; a pass stages a candidate and writes no fact
+    # T12 the check: refusals come back in the same turn; a pass stages a candidate and writes no fact
     last = "My sister Chloe wears a small."
     before_c, before_f = cands(), chat_facts()
-    assert M.door(g, last, "size", "Chloe", "S", "Chloe wears a small", "t-door") == \
+    assert M.check_and_stage(g, last, "size", "Chloe", "S", "Chloe wears a small", "t-door") == \
         "staged: size Chloe S. It is kept when the turn ends, if it checks out."
-    assert cands() == before_c + 1 and chat_facts() == before_f, "the door stages; only promote writes"
-    assert M.door(g, "Zed wears a medium", "size", "Zed", "M", "Zed wears a medium", "t-door") == \
+    assert cands() == before_c + 1 and chat_facts() == before_f, "the check stages; only promote writes"
+    assert M.check_and_stage(g, "Zed wears a medium", "size", "Zed", "M", "Zed wears a medium", "t-door") == \
         "not saved: 'Zed' is not a known person; save them with save_family first"
-    assert M.door(g, last, "size", "Chloe", "M", "Chloe wears a medium", "t-door") == \
+    assert M.check_and_stage(g, last, "size", "Chloe", "M", "Chloe wears a medium", "t-door") == \
         "not saved: the quote 'Chloe wears a medium' is not in the customer's last message"
-    assert M.door(g, "the flannel shirt was for me", "gift", "me", "flannel shirt", "the flannel shirt was for me",
+    assert M.check_and_stage(g, "the flannel shirt was for me", "gift", "me", "flannel shirt", "the flannel shirt was for me",
                   "t-door") == "not saved: a gift is for another person"
     assert cands() == before_c + 1, "a refusal stages nothing"
-    # a sister named in the same chat passes the door; in another chat she does not
+    # a sister named in the same chat passes the check; in another chat she does not
     yara = "My sister Yara wears a medium."
-    assert M.door(g, yara, "family", "Yara", "sister", "My sister Yara", "t-door2", new_name="Yara") == \
+    assert M.check_and_stage(g, yara, "family", "Yara", "sister", "My sister Yara", "t-door2", new_name="Yara") == \
         "staged: family Yara sister. It is kept when the turn ends, if it checks out."
-    assert M.door(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door2") == \
+    assert M.check_and_stage(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door2") == \
         "staged: size Yara M. It is kept when the turn ends, if it checks out."
-    assert M.door(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door3") == \
+    assert M.check_and_stage(g, yara, "size", "Yara", "M", "Yara wears a medium", "t-door3") == \
         "not saved: 'Yara' is not a known person; save them with save_family first"
     texts = {"t-door": [last], "t-door2": [yara]}
     counts, _ = M.promote(g, lambda th: texts.get(th, []), now=lambda: next(t))
@@ -392,7 +392,7 @@ try:
     # T17 message content can be a list of blocks
     assert M._text([{"type": "text", "text": "Chloe is a medium now"}]) == "Chloe is a medium now"
     assert M._norm([{"type": "text", "text": "Chloe, M!"}]) == "chloe m" and M._text("x") == "x"
-    print("OK: door, stage, promote in one query, supersede (latest valid), people first, re-checks, failed and "
+    print("OK: check, stage, promote in one query, supersede (latest valid), people first, re-checks, failed and "
           "alarm, provenance, ask_memory guard, profile index, hook: this chat only, any error is an alarm; gift slot by item, "
           "whole-word quotes, no self edge, same fact again")
 finally:

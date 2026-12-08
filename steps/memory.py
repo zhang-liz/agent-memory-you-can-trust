@@ -1,6 +1,6 @@
 """Memory tools for one customer. The app passes the customer id; the model never sees a graph name.
 
-Stage, then promote. The write tools never write a fact: at the door they check the quote, the
+Stage, then promote. The write tools never write a fact: first they check the quote, the
 value, the name and the person, then stage a (:Candidate) in the customer's graph. promote() is
 the only code that writes facts. It runs after every turn (an after_agent hook), checks every
 candidate again, and writes each one with one Cypher query, keeping the quote and the chat on the edge.
@@ -231,7 +231,7 @@ def profile_text(rg):
             f"read sizes and gifts with a tool): {', '.join(people) or 'none'}.")
 
 
-# ---------------------------------------------------------------- the door: checks before a fact is staged
+# ---------------------------------------------------------------- checks before a fact is staged
 def _text(content):
     """Message content as text: a string, or a list of content blocks."""
     if isinstance(content, str):
@@ -305,8 +305,8 @@ def stage(g, kind, person, value, quote, thread, ts=None):
     return cid
 
 
-def door(g, last_message, kind, person, value, quote, thread, new_name=None):
-    """At the door: a refusal goes back to the agent in the same turn, so it can fix the call."""
+def check_and_stage(g, last_message, kind, person, value, quote, thread, new_name=None):
+    """Check, then stage: a refusal goes back to the agent in the same turn, so it can fix the call."""
     reason = check_write(last_message, quote, new_name, None if kind == "gift" else value)
     if not reason and kind == "gift" and person == "me":
         reason = "a gift is for another person"
@@ -623,38 +623,38 @@ def make_tools(customer_id: int, qa_llm):
         qa_llm, graph=ReadOnlyFalkorDBGraph(graph_name(customer_id), host=HOST, port=PORT, **READER),
         cypher_prompt=CYPHER_PROMPT, allow_dangerous_requests=True, return_intermediate_steps=True)
 
-    def at_door(runtime, kind, person, value, quote, new_name=None):
+    def stage_checked(runtime, kind, person, value, quote, new_name=None):
         thread = runtime.config["configurable"]["thread_id"]
-        return door(g, last_human(runtime), kind, person, value, quote, thread, new_name)
+        return check_and_stage(g, last_human(runtime), kind, person, value, quote, thread, new_name)
 
     @tool
     def save_size(person: str, size: Size, quote: str, runtime: ToolRuntime) -> str:
         """Save the clothing size a person wears now. person is "me" for the customer, or a
         person's first name. Call it directly: people from earlier chats are already saved, and
         it says if the person is unknown. quote: the customer's exact words that state it."""
-        return at_door(runtime, "size", person, size, quote)
+        return stage_checked(runtime, "size", person, size, quote)
 
     @tool
     def save_family(name: str, role: Role, quote: str, runtime: ToolRuntime) -> str:
         """Save a person in the customer's life: their first name and role. quote: the exact words."""
-        return at_door(runtime, "family", name, role, quote, new_name=name)
+        return stage_checked(runtime, "family", name, role, quote, new_name=name)
 
     @tool
     def like_style(style: Style, quote: str, runtime: ToolRuntime) -> str:
         """Save a style the customer likes in general. Standing preferences only: not a
         one-off need for a single event. quote: the exact words."""
-        return at_door(runtime, "like", "me", style, quote)
+        return stage_checked(runtime, "like", "me", style, quote)
 
     @tool
     def forget_style(style: Style, quote: str, runtime: ToolRuntime) -> str:
         """The customer no longer likes a style. The fact is ended and kept as history. quote: the exact words."""
-        return at_door(runtime, "forget", "me", style, quote)
+        return stage_checked(runtime, "forget", "me", style, quote)
 
     @tool
     def mark_gift(item: str, person: str, quote: str, runtime: ToolRuntime) -> str:
         """The customer says an item they ordered was a gift for someone: save it. item: the
         item's name in their words, e.g. "denim jacket". person: a known person. quote: the exact words."""
-        return at_door(runtime, "gift", person, item, quote)
+        return stage_checked(runtime, "gift", person, item, quote)
 
     @tool
     def my_orders() -> str:
