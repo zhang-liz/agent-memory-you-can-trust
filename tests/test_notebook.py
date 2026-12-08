@@ -209,11 +209,18 @@ read = cell("for query, rows in memory.reads():")
 assert read.count("\nMATCH") + read.startswith("MATCH") == 2 and "WEARS_SIZE {current:true}" in read and "IN_STOCK" in read, read
 assert re.search(r"Denim Jacket\s+S\s+Chloe\s+M\s+[A-Z][a-z]{2} \d\d", read), read  # the gift, Chloe's current size
 
-# the plan of that walk: the index on the item id finds the jacket, then one traverse step for each hop
+# the plan of the walk: the index on the item id finds the jacket, then one traverse step for each hop
 assert sum('CREATE INDEX FOR (i:Item) ON (i.id)' in c.source for c in code) == 1, "the index on the item id"
 plan = cell("emma.explain(WALK")
 assert "Node By Index Scan | (i:Item)" in plan and plan.count("Conditional Traverse") == 2, plan
 assert "Label Scan" not in plan, plan
+# the walk runs two times: after chat 1 (Chloe wears S) and after chat 3 (the same query, now M)
+walks = [i for i, c in enumerate(code) if 'show(emma, WALK, {"jacket": "i1"})' in c.source]
+assert len(walks) == 2, walks
+assert re.search(r"item\s+gift_for\s+size\s*\n\s*Denim Jacket\s+Chloe\s+S\s*$", out[walks[0]].strip()), out[walks[0]]
+assert re.search(r"Denim Jacket\s+Chloe\s+M\s*$", out[walks[1]].strip()), out[walks[1]]
+order_ = [next(i for i, c in enumerate(code) if s in c.source) for s in ('chat(agent, "chat-1"', "emma.explain(WALK", 'chat(agent, "chat-2"')]
+assert walks[0] < order_[1] and order_ == sorted(order_) and walks[1] > order_[2], "walk and plan after chat 1; the walk again after chat 2"
 
 # with no model, the other model cells say so and nothing else
 for snippet in ('chat(agent, "chat-4"', 'chat(bob_agent, "chat-1"'):

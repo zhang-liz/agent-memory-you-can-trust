@@ -23,9 +23,9 @@ def dates(text):
     return re.sub(r"\b1\d{12}\b", lambda m: dt.datetime.fromtimestamp(int(m.group()) / 1000).strftime("%b %d"), str(text))
 
 
-def show(graph, query):
+def show(graph, query, params=None):
     """Run a read-only query on one graph and print the rows as a table."""
-    result = graph.ro_query(query)
+    result = graph.ro_query(query, params)
     names = [column[1] for column in result.header]
     table([dict(zip(names, row)) for row in result.result_set])
 
