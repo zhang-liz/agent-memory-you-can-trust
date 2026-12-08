@@ -209,6 +209,12 @@ read = cell("for query, rows in memory.reads():")
 assert read.count("\nMATCH") + read.startswith("MATCH") == 2 and "WEARS_SIZE {current:true}" in read and "IN_STOCK" in read, read
 assert re.search(r"Denim Jacket\s+S\s+Chloe\s+M\s+[A-Z][a-z]{2} \d\d", read), read  # the gift, Chloe's current size
 
+# the plan of that walk: the index on the item id finds the jacket, then one traverse step for each hop
+assert sum('CREATE INDEX FOR (i:Item) ON (i.id)' in c.source for c in code) == 1, "the index on the item id"
+plan = cell("emma.explain(WALK")
+assert "Node By Index Scan | (i:Item)" in plan and plan.count("Conditional Traverse") == 2, plan
+assert "Label Scan" not in plan, plan
+
 # with no model, the other model cells say so and nothing else
 for snippet in ('chat(agent, "chat-4"', 'chat(bob_agent, "chat-1"'):
     assert "(skipped: this cell needs a model key)" in cell(snippet) and "AGENT calls" not in cell(snippet), cell(snippet)
