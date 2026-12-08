@@ -92,7 +92,9 @@ def said(thread, agent="agent"):
 # 1. Set up FalkorDB: connect, a clean start, one graph per customer, the data, the data model, the read-only login
 assert "docker compose up -d" in markdown
 assert cell("db.connection.ping()").strip() == "True"
-assert [squash(q) for q in literal("LOAD = [", "LOAD")] == [squash(q) for q in store.LOAD_CUSTOMER], \
+typed = literal("LOAD_PEOPLE = [", "LOAD_PEOPLE") + literal("LOAD_ORDERS = [", "LOAD_ORDERS")
+assert "LOAD = LOAD_PEOPLE + LOAD_ORDERS" in "\n".join(c.source for c in code)
+assert [squash(q) for q in typed] == [squash(q) for q in store.LOAD_CUSTOMER], \
     "the load queries typed in the notebook must be the ones in steps/store.py"
 loaded = cell("for query in LOAD:")
 assert "user_c1 loaded: Emma" in loaded and "user_c2 loaded: Bob" in loaded, loaded

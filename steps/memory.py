@@ -19,7 +19,7 @@ from typing import Literal, get_args
 import llm
 from store import ADMIN, CATALOG, DAY_MS, HOST, PORT, READER, graph_name, now_ms
 
-Size = Literal["XS", "S", "M", "L", "XL"]  # the schema is the write policy
+Size = Literal["XS", "S", "M", "L", "XL"]  # the only sizes that can be saved
 Style = Literal["casual", "formal", "outdoor", "sporty"]
 Role = Literal["sister", "brother", "cousin", "partner", "parent", "child", "friend"]
 RETURN_DAYS = 30
