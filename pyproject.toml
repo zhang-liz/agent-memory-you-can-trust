@@ -1,7 +1,7 @@
 [project]
 name = "agent-memory-you-can-trust"
 version = "0.1.0"
-description = "Long-term agent memory you can trust, on FalkorDB. Webinar companion repo."
+description = "Memory for long-running agents you can trust, on FalkorDB. Webinar companion repo."
 authors = [
     { name = "Liz Zhang", email = "hello.liz.zhang@gmail.com" }
 ]

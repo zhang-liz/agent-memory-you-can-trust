@@ -1,8 +1,8 @@
-# Long-term agent memory you can trust, on FalkorDB
+# Memory for long-running agents you can trust, on FalkorDB
 
 [![checks](https://github.com/zhang-liz/agent-memory-you-can-trust/actions/workflows/checks.yml/badge.svg)](https://github.com/zhang-liz/agent-memory-you-can-trust/actions/workflows/checks.yml)
 
-The code from the webinar "How to Build Long-Term Agent Memory You Can Trust". A store assistant
+The code from the webinar "How to Build Memory for Long-Running Agents You Can Trust". A store assistant
 remembers each customer across chats: sizes, family, which order was a gift for whom, and the
 styles they like. One FalkorDB graph per customer, one shared catalog graph.
 
