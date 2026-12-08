@@ -112,7 +112,7 @@ assert rule in markdown and "+graph.ro_query" in rule and "-@all" in rule, rule
 assert re.search(r"customer\s*\n\s*Emma\s*$", cell('username="reader"').strip(), re.M)
 
 # 2. Connect the agent: one fact saved by hand through the real write path, the memory text, the prompt, the tools
-assert cell("memory.save(emma").strip() == "promoted - add"
+assert cell("emma.query(WRITE_LIKE").strip() == "promoted"
 staged = cell("MATCH (c:Candidate {thread:'setup'})")
 assert re.search(r"like\s+casual\s+I like casual stuff\s+promoted", staged), staged
 assert re.search(r"casual\s+True\s+I like casual stuff\s+setup", staged), staged
@@ -139,7 +139,7 @@ agent_py = (ROOT / "steps" / "agent.py").read_text()
 for part in ("create_agent(", "tools=writes + reads", "checkpointer=saver", "load_profile", "with_profile",
              "promote_after_turn(customer_id, saver)"):
     assert part in wiring and part in agent_py, part
-assert "docs/how-it-fits.png" in markdown and (ROOT / "docs" / "how-it-fits.png").exists(), "the picture of the parts"
+assert (ROOT / "docs" / "how-it-fits.png").exists(), "the picture of the parts"
 
 # each chat prints its steps in order: the read before the message, the tool calls, the reply, the write after
 turn1 = cell('chat(agent, "chat-1"')
@@ -148,6 +148,14 @@ order = ["BEFORE THE MESSAGE: read memory", "CUSTOMER", "AGENT calls the tool sa
 assert [turn1.index(x) for x in order] == sorted(turn1.index(x) for x in order), turn1
 assert turn1.count("AGENT calls the tool ") == 5 and turn1.count("staged: ") == 5, turn1
 assert "quote = 'I wear a medium'" in turn1 and "Noah (friend)" in squash(turn1.split("CUSTOMER")[0]), turn1
+
+# the two queries of a write are in the cells, and they are the queries the repo runs
+flat = lambda q: " ".join(q.split())
+by_hand = "\n".join(c.source for c in code)
+assert flat(memory.STAGE) in flat(by_hand) and flat(memory.WRITE["like"]) in flat(by_hand), "the stage and write queries"
+assert flat(memory.WRITE["size"]) in flat(markdown), "the size update query shown after chat 2"
+assert any("image/png" in o.get("data", {}) for c in code if "how-it-fits.png" in c.source for o in c.outputs), "the picture of the parts"
+assert "Messages in chat 3 before this one: 0" in cell('chat(agent, "chat-3"'), "chat 3 starts empty"
 
 # the pictures: Emma's graph three times (after the first fact, chat 1, chat 2) and Bob's graph once
 drawn = [c for c in code if c.source.strip() in ("draw(emma)", "draw(bob)")]
@@ -168,7 +176,7 @@ assert re.search(r"outdoor\s+False\s+[A-Z][a-z]{2} \d\d", changed) and re.search
 
 # Bob's graph has none of Emma's memories; the stored chat is read back; the four state checks pass
 assert cell("show(bob, ").strip() == "(no rows)"
-back = cell("shop_agent.chat_history(customer_id=1")
+back = cell('shop_agent.chat_history(customer_id=1, thread_id="chat-1"')
 assert back.startswith("Customer:") and "I wear a medium" in back and "Agent:" in back, back
 typed_checks = literal("CHECKS = {", "CHECKS")
 assert {k: squash(v) for k, v in typed_checks.items()} == {k: squash(ev.CHECKS[k]) for k in ev.STAGE}, \

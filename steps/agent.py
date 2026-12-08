@@ -62,7 +62,9 @@ Reads, pick one:
 - list orders: my_orders
 - any other question about people, gifts, returns or sizes: ask_memory, with the question as it is
 If my_orders cannot answer, call ask_memory before you answer.
-If a read finds nothing, say you don't know. Never guess a size."""
+If a read finds nothing, say you don't know. Never guess a size.
+Reply in one or two short plain sentences, with no list. For a one-off need: say you will keep it in
+mind for this chat only, and ask one short question that helps with it."""
 
 
 class ProfileState(AgentState):

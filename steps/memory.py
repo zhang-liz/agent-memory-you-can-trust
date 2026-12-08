@@ -292,11 +292,14 @@ def staged_family(g, person, thread):
                            "RETURN c LIMIT 1", {"n": person, "t": thread}).result_set)
 
 
+STAGE = """CREATE (:Candidate {id:$id, kind:$kind, person:$person, value:$value, quote:$quote,
+               thread:$thread, status:'staged', staged_at:$ts})"""
+
+
 def stage(g, kind, person, value, quote, thread, ts=None):
     """Write one candidate, not a fact. Returns its id."""
     cid = uuid.uuid4().hex[:12]
-    g.query("""CREATE (:Candidate {id:$id, kind:$kind, person:$person, value:$value, quote:$quote,
-               thread:$thread, status:'staged', staged_at:$ts})""",
+    g.query(STAGE,
             {"id": cid, "kind": kind, "person": person, "value": value, "quote": quote, "thread": thread,
              "ts": ts or now_ms()})
     return cid
