@@ -96,7 +96,8 @@ elif beat == "delete":
     db = admin_db()
     victim = graph_name(int(sys.argv[2]) if len(sys.argv) > 2 else 42)
     print(f"GRAPH.DELETE {victim}")
-    db.select_graph(victim).delete()
+    if victim in db.list_graphs():  # a fresh database has only Emma, Bob and the catalog until the many-graphs load
+        db.select_graph(victim).delete()
     turn(EMMA, "chat-6", live.SWAP)
 elif beat == "promote":  # no model: the real bad call from a test run (PROTOTYPE_NOTES.md), staged as it came
     M.PROMOTE_LOG.clear()
