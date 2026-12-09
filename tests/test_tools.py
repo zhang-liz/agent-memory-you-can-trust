@@ -1,4 +1,5 @@
-"""Step 4: unit checks for the memory tools, the check before a fact is staged, promote and the ask_memory guard. No model, no key.
+"""Step 4: unit checks for the memory tools, the check before a fact is staged, promote, the ask_memory guard
+and the fixed reads. No model, no key.
 
     uv run python tests/test_tools.py
 """
@@ -328,6 +329,48 @@ try:
         out = M.do_ask_memory(qa(private, private), rg, "what did I say?")
         assert out == "query failed: ValueError: " + M.missing_current(private), out
 
+    # T25 the fixed reads: the query is in the code, the model fills only the values
+    import agent_local as AL  # the agent for a small local model (webinar-local.ipynb)
+    assert "ask_memory" not in [t.__name__ for t in AL.WRITE_TOOLS + AL.READ_TOOLS] and "ask_memory" not in AL.PROMPT
+    assert "model" not in AL.Turn.__dataclass_fields__, "no tool of the local agent calls the model"
+    assert [t.__name__ for t in AL.READ_TOOLS] == ["my_orders", "swap_options", "my_gifts", "read_facts"]
+    props = AL.spec(AL.read_facts)["function"]["parameters"]["properties"]
+    assert props["fact"]["enum"] == ["size", "style", "family"] and props["when"]["enum"] == ["now", "history"], props
+    assert AL.spec(AL.my_gifts)["function"]["parameters"]["properties"]["which"]["enum"] == ["all", "returned", "not returned"]
+    for said, meant in [("me", "me"), ("I", "me"), ("my sister", "sister"), ("sisters", "sister"), ("Mom", "parent"),
+                        ("my wife", "partner"), ("chloe", "Chloe"), ("Chloe", "Chloe"), ("everyone", "everyone"),
+                        ("my family", "everyone"), ("Mary Ann", "Mary Ann"), ("", "me")]:
+        assert M.who(said) == meant, (said, M.who(said), meant)
+    turn = AL.Turn(g, rg, "t-read", "What size does my sister wear?")
+    read = lambda **kw: AL.call_tool(AL.READ_TOOLS, turn, "read_facts", json.dumps(kw))  # noqa: E731
+    sisters = {r[0]: r[1] for r in q("MATCH (:Person {me:true})-[:FAMILY {current:true, role:'sister'}]->(p)"
+                                     "-[:WEARS_SIZE {current:true}]->(z) RETURN p.name, z.name")}
+    now = read(person="my sister", fact="size", when="now")
+    assert len(now.splitlines()) == len(sisters) == 3, now
+    assert all(f"{n} wears size {z} now" in now for n, z in sisters.items()) and "before" not in now, now
+    history = read(person="Chloe", fact="size", when="history")
+    ended = q("MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE {current:false}]->() RETURN count(r)")[0][0]
+    assert history.splitlines()[0].startswith(f"Chloe wears size {sisters['Chloe']} now"), history
+    assert history.count("Chloe wore size") == ended > 0 and "until 20" in history, history
+    assert read(person="Jessica", fact="size", when="now") == \
+        "Nothing in memory: no size saved for 'Jessica' now. Say you don't know."
+    assert M.QUERY_LOG[-1][1] == [] and "// values: $person = 'Jessica', $when = 'now'" in M.QUERY_LOG[-1][0]
+    assert read(person="x' OR 1=1 //", fact="size", when="history").startswith("Nothing in memory"), \
+        "values never go into the text"
+    assert "outdoor" not in read(person="me", fact="style", when="now")
+    assert "liked outdoor before" in read(person="me", fact="style", when="history")
+    assert "Noah was the customer's friend before" in read(person="Noah", fact="family", when="history")
+    assert read(person="me", fact="size", when="yesterday").startswith("not saved: when"), "a value outside the list"
+    gifts = AL.call_tool(AL.READ_TOOLS, turn, "my_gifts", '{"which": "returned"}')
+    assert "Wool Scarf" in gifts and "Canvas Overshirt" in gifts and "Denim Jacket" not in gifts, gifts
+    assert f"Chloe wears size {sisters['Chloe']} now" in gifts and not re.search(r"\d{10,}", gifts), gifts
+    # the open beat with the scripted model: the real loop and the real fixed read (live.check_open's rows)
+    from agent_live import OPEN_Q
+    from replay import scripted_model
+    AL.chat(AL.Agent(TEST_ID, model=scripted_model()), "t-open", OPEN_Q)
+    reads = [(cy, rows) for cy, rows in M.QUERY_LOG if cy.startswith(M.READ_FACTS["size"].strip())]
+    assert reads and {r["value"] for _, rows in reads for r in rows if r["person"] == "Chloe" and not r["now"]}, reads
+
     # T15 the known-people index follows the graph: ended roles go, sizes never show
     text = M.profile_text(rg)
     people = text.split("Known people")[1]
@@ -433,7 +476,8 @@ try:
              for i, ln in enumerate(f.read_text().splitlines(), 1) if word.search(ln)]
     assert not found, "the framework is back:\n" + "\n".join(found)
     print("OK: check, stage, promote in one query, supersede (latest valid), people first, re-checks, failed and "
-          "alarm, provenance, ask_memory guard, profile index, write after the turn: this chat only, any error is an alarm; gift slot by item, "
+          "alarm, provenance, ask_memory guard, fixed reads, profile index, write after the turn: this chat only, "
+          "any error is an alarm; gift slot by item, "
           "whole-word quotes, no self edge, same fact again, no framework")
 finally:
     db.select_graph(name).delete()

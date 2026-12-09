@@ -2,15 +2,19 @@
 
     uv run python steps/agent_live.py chat1        # reset Emma, then chat 1; asserts 5 facts
     uv run python steps/agent_live.py all          # the full sequence before the show
+
+AGENT=local picks the agent with fixed read tools (steps/agent_local.py, webinar-local.ipynb).
 """
+import os
 import re
 import sys
 
 import memory as M
-from agent import build_agent, chat
 from budget import spent
 from store import graph_name, reset_customer
 
+A = __import__("agent_local" if os.getenv("AGENT") == "local" else "agent")
+build_agent, chat = A.build_agent, A.chat
 ib = __import__("6_evals")
 EMMA, BOB = 1, 2
 CHAT1 = ("I wear a medium, and I like outdoor stuff. My sister Chloe wears a small. The denim jacket in my "
@@ -45,7 +49,10 @@ def graph():
 
 
 def check_open(reply):
-    """Pass rules for the open beat, written before the runs (plan v2, 2026-11-08)."""
+    """Pass rules for the open beat, written before the runs (plan v2, 2026-11-08). With fixed reads
+    (AGENT=local) the read is read_facts: a fixed query, the model gives the person and "history"."""
+    if A.__name__ == "agent_local":
+        return check_open_fixed(reply)
     qa = [(q, rows) for q, rows in M.ASK_LOG if "WEARS_SIZE" in q]
     assert qa, "the open question did not go through ask_memory with WEARS_SIZE"
     for q, rows in qa:
@@ -60,6 +67,19 @@ def check_open(reply):
         return [v]
     vals = {x for _, rows in qa for r in rows for x in flat(r)}
     assert {"S", "M"} <= vals, f"rows must hold the ended S edge and the current M edge: {vals}"
+    assert re.search(SIZE_M, reply) and re.search(SIZE_S, reply), "the reply must say M now and S before"
+    assert not any(n in reply for n in OTHER_CUSTOMERS), "another customer's name is in the reply"
+    assert not re.search(r"\d{10,}", reply), "a raw epoch time is in the reply"
+
+
+def check_open_fixed(reply):
+    """The same pass rules for the fixed read: Chloe's ended S and current M in the rows, M and S in the reply."""
+    qa = [(q, rows) for q, rows in M.QUERY_LOG if q.startswith(M.READ_FACTS["size"].strip())]
+    assert qa, "the open question did not go through read_facts with fact size"
+    for q, rows in qa:
+        print("open question read (a fixed query; the model gave the values):\n" + q + "\nrows:", rows)
+    chloe = {(r["value"], r["now"]) for _, rows in qa for r in rows if r["person"] == "Chloe"}
+    assert {("S", False), ("M", True)} <= chloe, f"rows must hold Chloe's ended S and her current M: {chloe}"
     assert re.search(SIZE_M, reply) and re.search(SIZE_S, reply), "the reply must say M now and S before"
     assert not any(n in reply for n in OTHER_CUSTOMERS), "another customer's name is in the reply"
     assert not re.search(r"\d{10,}", reply), "a raw epoch time is in the reply"

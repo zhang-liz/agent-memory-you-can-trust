@@ -6,11 +6,14 @@ the only code that writes facts. It runs after every turn (write_after_turn), ch
 candidate again, and writes each one with one Cypher query, keeping the quote and the chat on the edge.
 Read tools use the read-only login. Every Cypher a read runs is kept in QUERY_LOG,
 so the stage runner can show it.
+For a small local model (webinar-local.ipynb, steps/agent_local.py) the reads are fixed queries held here
+(READ_FACTS, GIFTS): the model picks a tool and fills its values from short lists, and writes no query.
 
 "Forget" here means no longer true: the fact gets an end date and stays as history. A real erase
 request is not built: it must delete the edge, the Candidate nodes and edge quotes that hold the
 customer's words, and the chat thread, or GRAPH.DELETE the whole customer.
 """
+import datetime as dt
 import logging
 import re
 import uuid
@@ -22,6 +25,9 @@ from store import ADMIN, CATALOG, DAY_MS, HOST, PORT, READER, graph_name, now_ms
 Size = Literal["XS", "S", "M", "L", "XL"]  # the only sizes that can be saved
 Style = Literal["casual", "formal", "outdoor", "sporty"]
 Role = Literal["sister", "brother", "cousin", "partner", "parent", "child", "friend"]
+Fact = Literal["size", "style", "family"]  # what a fixed read can ask about
+When = Literal["now", "history"]  # now: only the facts true now. history: the ended ones too, with dates
+Gifts = Literal["all", "returned", "not returned"]
 RETURN_DAYS = 30
 CYPHER_PROMPT = ("""Write one read-only Cypher query for FalkorDB that answers the question.
 Schema:
@@ -616,3 +622,87 @@ def do_ask_memory(model, rg, question):
             why = f"{type(e).__name__}: {str(e)[:200]}"
             ask = f"{question}\n(The last query failed with: {why}. Write a corrected query.)"
     return f"query failed: {why}"
+
+
+# ---------------------------------------------------------------- the fixed reads (webinar-local.ipynb, steps/agent_local.py)
+# The query is in the code. The model picks the tool and fills the values: a person, and a fact and a
+# time picked from short lists. The filter on current is in the query, so no read can leave it out.
+PEOPLE = """MATCH (me:Person {me:true})
+    OPTIONAL MATCH (me)-[f:FAMILY {current:true}]->(k:Person)
+    WITH me, collect(CASE WHEN $person IN ['everyone', k.name, f.role] THEN k END) AS kin
+    UNWIND CASE WHEN $person IN ['me', 'everyone', me.name] THEN kin + [me] ELSE kin END AS p
+    """
+READ_FACTS = {
+    "size": PEOPLE + """MATCH (p)-[r:WEARS_SIZE]->(z:Size) WHERE r.current = true OR $when = 'history'
+    RETURN p.name AS person, z.name AS value, r.current AS now, r.since AS since_at, r.until AS until_at,
+           r.quote AS quote ORDER BY person, now DESC, since_at DESC""",
+    "style": """MATCH (p:Person {me:true})-[r:LIKES]->(s:Style) WHERE r.current = true OR $when = 'history'
+    RETURN p.name AS person, s.name AS value, r.current AS now, r.since AS since_at, r.until AS until_at,
+           r.quote AS quote ORDER BY now DESC, since_at DESC""",
+    "family": """MATCH (me:Person {me:true})-[r:FAMILY]->(p:Person)
+    WHERE $person IN ['me', 'everyone', me.name, p.name, r.role] AND (r.current = true OR $when = 'history')
+    RETURN p.name AS person, r.role AS value, r.current AS now, r.since AS since_at, r.until AS until_at,
+           r.quote AS quote ORDER BY person, now DESC, since_at DESC"""}
+GIFTS = """MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)-[:FOR]->(p:Person)
+    WHERE $which = 'all' OR (i.returned_at IS NOT NULL) = ($which = 'returned')
+    OPTIONAL MATCH (p)-[:WEARS_SIZE {current:true}]->(z:Size)
+    RETURN i.name AS item, i.size AS size_bought, p.name AS gift_for, z.name AS their_size_now,
+           o.at AS ordered_at, i.returned_at AS returned_at ORDER BY ordered_at DESC"""
+def fixed_read(g, cypher, params):
+    """One fixed read with the read-only login. The values go in as $parameters, never into the query text.
+    The log keeps the values too, so the stage runner shows what the model filled in."""
+    res = g.ro_query(cypher, params, timeout=1000)
+    rows = [dict(zip([h[1] for h in res.header], r)) for r in res.result_set]
+    values = ", ".join(f"${k} = {v!r}" for k, v in params.items())
+    QUERY_LOG.append((f"{cypher.strip()}\n// values: {values}", rows))
+    return rows
+
+
+ROLE_WORDS = {w: role for role in get_args(Role) for w in WORDS[role]}  # "mom" is parent, "wife" is partner
+SAID = {"size": ("wears size", "wore size"), "style": ("likes", "liked"),
+        "family": ("is the customer's", "was the customer's")}
+
+
+def who(person):
+    """The person a read is about, as the query matches it: "me", "everyone", a role, or a first name.
+    "my sister" and "sisters" become "sister", "mom" becomes "parent", "chloe" becomes "Chloe"."""
+    words = [w for w in re.findall(r"[\w'-]+", person or "") if w.lower() not in ("my", "our", "the", "of")]
+    said = " ".join(words).lower()
+    if said in ("", "me", "i", "myself", "customer"):
+        return "me"
+    if said in ("everyone", "everybody", "all", "family", "people", "anyone"):
+        return "everyone"
+    if role := ROLE_WORDS.get(said) or ROLE_WORDS.get(said.removesuffix("s")):
+        return role
+    return " ".join(w[:1].upper() + w[1:] for w in words)
+
+
+def day(ms):
+    """An epoch ms time as a date the model can read."""
+    return dt.date.fromtimestamp(ms / 1000).isoformat() if ms else "unknown"
+
+
+def facts_text(person, fact, when, rows):
+    """The rows as short lines for the model: what is true now, then what ended, with dates and the quote."""
+    if not rows:
+        return f"Nothing in memory: no {fact} saved for {person!r}{' now' if when == 'now' else ''}. Say you don't know."
+    lines = []
+    for r in rows:
+        now, before = SAID[fact]
+        head = (f"{r['person']} {now} {r['value']} now" if r["now"]
+                else f"{r['person']} {before} {r['value']} before, until {day(r['until_at'])}")
+        src = f'the customer said: "{r["quote"]}"' if r["quote"] else "from the store's records"
+        lines.append(f"{head} (since {day(r['since_at'])}; {src})")
+    return "\n".join(lines)
+
+
+def do_my_gifts(g, which):
+    """The gifts the customer bought: for whom, returned or not, and that person's size now."""
+    rows = fixed_read(g, GIFTS, {"which": which})
+    if not rows:
+        return f"Nothing in memory: no gifts saved ({which}). Say you don't know."
+    return "\n".join(
+        f"{r['item']}, bought in size {r['size_bought']} on {day(r['ordered_at'])}, a gift for {r['gift_for']}, "
+        + (f"returned {day(r['returned_at'])}. " if r["returned_at"] else "not returned. ")
+        + (f"{r['gift_for']} wears size {r['their_size_now']} now." if r["their_size_now"]
+           else f"{r['gift_for']}'s size is not saved.") for r in rows)

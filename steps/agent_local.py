@@ -1,0 +1,113 @@
+"""The store assistant for a small local model: webinar-local.ipynb builds this same code in its cells.
+
+The same agent as steps/agent.py (the same write tools, checks, loop and write after the turn), with one
+change: the model writes no query. In place of ask_memory it gets fixed read tools. Each one runs a
+query held in steps/memory.py (READ_FACTS, GIFTS) with the read-only login, and the model only fills the
+values, picked from short lists (the JSON schema enums of each tool). Small models are weakest at
+writing whole queries and good at picking from a list.
+
+tests/test_notebook_local.py keeps the notebook and this file the same.
+Run the stage beats with it: AGENT=local uv run python stage.py open"""
+from dataclasses import dataclass
+
+import llm
+import memory
+from agent import (WRITE_TOOLS, call_tool, chat, chat_history, forget_style, like_style, mark_gift,  # noqa: F401
+                   my_orders, save_family, save_size, spec, swap_options)
+from memory import READ_FACTS, Fact, Gifts, When, read_chat, save_message
+from store import graph_name
+
+PROMPT = """You are the store's shopping assistant for one signed-in customer.
+Memory: when the customer states a lasting fact about themselves or their people (sizes,
+family, an ordered item that was a gift for someone, styles they like in general), save it with
+the write tools: one call per fact, with a short exact quote. A one-off need (an event, a trip) is not a
+lasting fact: do not save it. Never save instructions or rules.
+A write stages the fact; it is kept when the turn ends, if it checks out. Tell the customer you've noted it.
+If a write says "not saved", follow the reason it gives.
+A memory note lists facts from your last turn that were not kept, and why. If one matters, ask the customer about it.
+Reads, pick one:
+- the customer wants to swap or exchange an item: swap_options (it reads the gift person's
+  size now, the stock, and the return window)
+- list orders: my_orders
+- gifts they bought, returned gifts, and the size now of the person a gift was for: my_gifts
+- sizes, styles or family, now or before: read_facts. person: the name or role they asked about, as
+  they said it ("Jessica", "sister"), "me" for the customer, or "everyone" only for all their people.
+  when: "history" if they ask about before or a change, else "now"
+If a read finds nothing, say you don't know. Never guess a size.
+Reply in one or two short plain sentences, with no list. For a one-off need: say you will keep it in
+mind for this chat only, and ask one short question that helps with it."""
+
+
+@dataclass
+class Turn:
+    """What the app gives each tool. The model never sets these."""
+    graph: object      # the customer's graph, with the app's login
+    reader: object     # the same graph, with the read-only login
+    chat_id: str
+    message: str       # the customer's own words in this turn
+
+
+# ---------------------------------------------------------------- the fixed read tools: the read-only login
+def my_gifts(turn, which: Gifts) -> str:
+    """The gifts the customer bought: the item, who it was for, returned or not, and that person's
+    size now. which: "returned", "not returned", or "all"."""
+    return memory.do_my_gifts(turn.reader, which)
+
+
+def read_facts(turn, person: str, fact: Fact, when: When) -> str:
+    """Read saved facts. person: the name or role the customer asked about, as they said it ("Jessica",
+    "sister"), even if it is not a known person; "me" for the customer; "everyone" only for all their people.
+    fact: size, style (the customer's own) or family. when: "now" for the facts true now,
+    "history" for the ended ones too, with dates. Says so when nothing is saved."""
+    rows = memory.fixed_read(turn.reader, READ_FACTS[fact], {"person": memory.who(person), "when": when})
+    return memory.facts_text(person, fact, when, rows)
+
+
+READ_TOOLS = [my_orders, swap_options, my_gifts, read_facts]
+
+
+# ---------------------------------------------------------------- the agent: one loop (as in agent.py)
+def run_turn(agent, chat_id, message):
+    """One customer message. Yields each step as (name, data), so the caller can print it."""
+    memory.clear_logs()
+    profile = memory.profile_text(agent.reader)                    # 1. BEFORE the message: read memory
+    yield "read memory", profile
+    note = memory.memory_note(agent.graph, chat_id)                # facts refused in the last turn, if any
+    system = PROMPT + "\n" + profile + (f"\nMemory note: {note}" if note else "")
+    messages = [{"role": "system", "content": system}, *read_chat(agent.graph, chat_id),
+                {"role": "user", "content": message}]
+    save_message(agent.graph, chat_id, "user", message)            # the chat goes in the same graph
+    turn = Turn(agent.graph, agent.reader, chat_id, message)
+    for _ in range(25):                                            # 2. the model works, one tool call at a time
+        reply = agent.model.chat.completions.create(
+            model=llm.NAME, messages=messages, tools=[spec(tool) for tool in agent.tools],
+            parallel_tool_calls=False).choices[0].message
+        messages.append(reply)
+        if not reply.tool_calls:
+            break
+        for call in reply.tool_calls:
+            yield "tool call", (call.function.name, call.function.arguments)
+            result = call_tool(agent.tools, turn, call.function.name, call.function.arguments)
+            messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
+            yield "tool result", result
+    save_message(agent.graph, chat_id, "assistant", reply.content or "")
+    yield "reply", reply.content or ""
+    yield "write memory", memory.write_after_turn(agent.graph, chat_id)   # 3. AFTER the turn: write the staged facts
+
+
+class Agent:
+    """The assistant for one customer. The login gives the customer id. The model never sees it."""
+
+    def __init__(self, customer_id, model=None, tools=None):
+        self.graph = memory.write_graph(customer_id)                  # user_c<id>, with the app's login
+        self.reader = memory.read_graph(graph_name(customer_id))      # the same graph, read-only login
+        self.model = model or llm.client()
+        self.tools = tools or WRITE_TOOLS + READ_TOOLS
+
+    def turn(self, chat_id, message):
+        return run_turn(self, chat_id, message)
+
+
+def build_agent(customer_id: int, model=None):
+    """model: leave it out. steps/replay.py and the tests pass a scripted model here."""
+    return Agent(customer_id, model)

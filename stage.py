@@ -4,14 +4,19 @@ kept or refused after the turn (and an ALARM line if it left work undone). No ti
 calls or tokens.
 
     uv run python stage.py prep | restart | chat1 | chat2 | swap | unknown | bob | open | count | delete | promote | evals | behavior
+
+AGENT=local runs the agent with fixed read tools (steps/agent_local.py, as in webinar-local.ipynb).
 """
 import datetime as dt
+import os
 import sys
 
 sys.path.insert(0, "steps")
 import memory as M  # noqa: E402
-from agent import build_agent, chat  # noqa: E402
 from store import admin_db, graph_name, reset_customer  # noqa: E402
+
+A = __import__("agent_local" if os.getenv("AGENT") == "local" else "agent")
+build_agent, chat = A.build_agent, A.chat
 
 ev = __import__("6_evals")
 live = __import__("agent_live")
