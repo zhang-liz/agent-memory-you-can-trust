@@ -284,7 +284,21 @@ try:
                    ("MATCH (p:Product) RETURN p.name", False),
                    ("MATCH (p:Person) RETURN count(p) AS people", True),
                    ("MATCH (me:Person {me:true}) MATCH (me)-[:PLACED]->(o) RETURN count(o) AS orders", True),
-                   ("MATCH (i:Item) WHERE i.returned_at IS NULL RETURN collect(i.name) AS kept", True)]:
+                   ("MATCH (i:Item) WHERE i.returned_at IS NULL RETURN collect(i.name) AS kept", True),
+                   # an edge type outside the schema, or an edge with no type, can reach the stored chat
+                   ("MATCH ()-[:HAS]->(m) RETURN m.text", False),
+                   ("MATCH (p:Person)-[:HAS]->(m) RETURN m.text", False),
+                   ("MATCH (a:Person)-[:WEARS_SIZE|HAS]->(m) WHERE a.me RETURN m", False),
+                   ("MATCH ()-[r]->(m) WHERE r.current RETURN m.text", False),
+                   ("MATCH ()-[r {current:true}]->(m) RETURN m", False),
+                   ("MATCH (a:Person)-[r*1..3]-(m) RETURN m", False),
+                   # a WITH that drops a name: the next MATCH on that name has no label
+                   ("MATCH (p:Person) WITH 1 AS x MATCH (p) RETURN p.text", False),
+                   ("MATCH (p:Person) WITH p MATCH (p) RETURN p.name", True),
+                   ("MATCH (p:Person) WITH p AS q MATCH (q) RETURN q.name", True),
+                   ("MATCH (p:Person) WHERE p.name STARTS WITH 'C' MATCH (p) RETURN p.name", True),
+                   # a procedure reads any label by a name in a string
+                   ("CALL db.idx.fulltext.queryNodes('Message', 'jacket') YIELD node RETURN node.text", False)]:
         assert (M.missing_current(cy) is None) == ok, cy
     examples = [ln[len("Cypher: "):].replace("{{", "{").replace("}}", "}")
                 for ln in M.CYPHER_PROMPT.splitlines() if ln.startswith("Cypher: ")]
@@ -393,6 +407,18 @@ try:
     # the chat is stored in the customer's graph, in order
     assert M.chat_texts(g)("hook-1") == ["I like formal clothes."]
     assert [(m["role"], m["content"]) for m in M.read_chat(g, "hook-1")] == \
+        [("user", "I like formal clothes."), ("assistant", "Noted.")]
+    # T26 a turn whose model call fails saves no message; the rerun saves the message once
+    down = fake_model()  # no reply left: the model call raises
+    try:
+        A.chat(A.Agent(TEST_ID, model=down, tools=[A.like_style]), "fail-1", "I like formal clothes.")
+        raise AssertionError("the model call should have raised")
+    except IndexError:
+        pass
+    assert M.read_chat(g, "fail-1") == [], M.read_chat(g, "fail-1")
+    ag, _ = agent("formal", "I like formal clothes")
+    A.chat(ag, "fail-1", "I like formal clothes.")
+    assert [(m["role"], m["content"]) for m in M.read_chat(g, "fail-1")] == \
         [("user", "I like formal clothes."), ("assistant", "Noted.")]
     # must-pass twin: with the real write, no alarm and the fact lands
     ag, _ = agent("sporty", "I like sporty stuff")

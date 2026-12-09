@@ -1,4 +1,5 @@
-"""The model client. One setting picks the model (MODEL in .env); any model with tool calling works.
+"""The model client. One setting picks the model (MODEL in .env); any OpenAI-compatible endpoint with
+tool calling works.
 
 client() returns an object with the model SDK's own call, client.chat.completions.create(...), and
 a hard dollar stop on each call (steps/budget.py). With no key (or NB_NO_MODEL=1) it returns a

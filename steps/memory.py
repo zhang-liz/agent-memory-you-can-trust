@@ -59,6 +59,7 @@ REL = re.compile(r"-\s*\[([^\]]*)\]\s*-")  # -[ ... ]- ; a list index like x[0] 
 BARE = re.compile(r"\)\s*<?--?>?\s*\(")  # (a)-->(b): an edge with no brackets
 INNER = re.compile(r"^\s*(\w+)?\s*(?::\s*([\w|:\s]+?))?\s*(\{.*\})?\s*(\*[\d.]*)?\s*$", re.S)
 MEMORY_LABELS = {"Person", "Size", "Style", "Order", "Item"}  # what a model-written query may read
+MEMORY_EDGES = FACT_EDGES | {"PLACED", "CONTAINS", "FOR"}  # the edge types in SCHEMA; the chat's HAS is not one
 PRIVATE = re.compile(r":\s*(Candidate|Chat|Message)\b", re.I)  # staged facts and the stored chat: never read by the model
 NODE = re.compile(r"(?<![\w)\]])\(\s*(\w*)\s*((?:[:|]\s*\w+\s*)*)(\{[^{}]*\})?\s*\)")  # (p), (p:Person {..}), ()
 CLAUSE_END = r"(?=\b(?:RETURN|WITH|MATCH|OPTIONAL|ORDER|UNWIND|LIMIT|SKIP|UNION|CALL)\b|$)"
@@ -113,20 +114,36 @@ def _outside_memory(cy):
     holds staged facts (Candidate) and the stored chat (Chat, Message): unchecked text, not memory."""
     if PRIVATE.search(cy):
         return "the query reads staged facts or the stored chat; read only the labels in the schema"
-    nodes = [(m, re.findall(r"\w+", m.group(2))) for m in NODE.finditer(cy)]
-    labeled = {m.group(1) for m, labels in nodes if labels and m.group(1)}
-    for m, labels in nodes:
-        if extra := set(labels) - MEMORY_LABELS:
-            return f"the label {sorted(extra)[0]} is not in the schema; read only the labels in the schema"
-        on_an_edge = cy[:m.start()].rstrip()[-1:] in ("-", ">") or cy[m.end():].lstrip()[:1] in ("-", "<")
-        if not labels and m.group(1) not in labeled and not on_an_edge:
-            return "the query matches a node with no label; give each node a label from the schema"
+    if re.search(r"\bCALL\b", cy, re.I):  # a procedure can read any label, by a name the check cannot see
+        return "the query calls a procedure; read with MATCH and the labels in the schema"
+    labeled, after_with = set(), False  # the names bound to a memory node so far
+    clauses = re.sub(r"\b(STARTS|ENDS)\s+WITH\b", r"\1_WITH", cy, flags=re.I)  # a string test, not a clause
+    for part in re.split(r"\b(WITH|UNION)\b", clauses, flags=re.I):
+        if part.upper() in ("WITH", "UNION"):
+            after_with = part.upper() == "WITH"
+            labeled = labeled if after_with else set()
+            continue
+        if after_with:  # a WITH passes on only the names it lists
+            items = re.split(r"\b(?:WHERE|MATCH|OPTIONAL|RETURN|ORDER|UNWIND|LIMIT|SKIP)\b", part, maxsplit=1, flags=re.I)[0]
+            if not re.match(r"\s*\*", items):  # WITH * keeps every name; else only the names it passes on
+                kept = {v for v in labeled if re.search(rf"(?:^|,)\s*(?:DISTINCT\s+)?{v}\s*(?:,|$)", items, re.I)}
+                kept |= {a for v in labeled for a in re.findall(rf"(?:^|,)\s*(?:DISTINCT\s+)?{v}\s+AS\s+(\w+)", items, re.I)}
+                labeled = kept
+        nodes = [(m, re.findall(r"\w+", m.group(2))) for m in NODE.finditer(part)]
+        labeled |= {m.group(1) for m, labels in nodes if labels and m.group(1)}
+        for m, labels in nodes:
+            if extra := set(labels) - MEMORY_LABELS:
+                return f"the label {sorted(extra)[0]} is not in the schema; read only the labels in the schema"
+            on_an_edge = part[:m.start()].rstrip()[-1:] in ("-", ">") or part[m.end():].lstrip()[:1] in ("-", "<")
+            if not labels and m.group(1) not in labeled and not on_an_edge:
+                return "the query matches a node with no label; give each node a label from the schema"
     return None
 
 
 def missing_current(cypher):
-    """None if the query may run, else why not. Every fact edge it reads must keep only current
-    edges, or return current and until. The same filter you could forget in a shared store."""
+    """None if the query may run, else why not. Every edge it reads has a type from the schema, and
+    every fact edge keeps only current edges, or returns current and until. The same filter you could
+    forget in a shared store."""
     cy = _strip(cypher)
     if BARE.search(cy):
         return "the query reads an edge with no type; name the relationship and filter on current"
@@ -137,7 +154,11 @@ def missing_current(cypher):
         if not inner:
             return f"cannot read the edge pattern [{m.group(1)}]"
         var, types, props, _ = inner.groups()
-        kinds = {x.strip() for x in re.split(r"[|:]", types or "") if x.strip()} or set(FACT_EDGES)
+        kinds = {x.strip() for x in re.split(r"[|:]", types or "") if x.strip()}
+        if not kinds:  # an edge with no type also matches the stored chat: (:Chat)-[:HAS]->(:Message)
+            return "the query reads an edge with no type; name the relationship and filter on current"
+        if extra := kinds - MEMORY_EDGES:
+            return f"the relationship {sorted(extra)[0]} is not in the schema; read only the relationships in the schema"
         facts = kinds & FACT_EDGES
         if not facts or (props and re.search(r"\bcurrent\s*:\s*true\b", props, re.I)):
             continue

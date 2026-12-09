@@ -26,6 +26,11 @@ import memory  # noqa: E402
 
 nb = nbformat.read(ROOT / "webinar-local.ipynb", as_version=4)
 assert all(not c.get("outputs") for c in nb.cells if c.cell_type == "code"), "commit the notebook with its outputs cleared"
+sys.path.insert(0, str(ROOT / "tests"))
+import notebook_checks  # noqa: E402
+import store  # noqa: E402
+
+GRAPHS_BEFORE = store.admin_db().list_graphs()
 NotebookClient(nb, timeout=120, kernel_name="python3").execute()
 
 
@@ -137,4 +142,7 @@ for name in ("def print_rows(", "def print_table(", "def chat("):
 last = nb.cells[-1].source
 assert last.startswith("## Optional: FalkorDB under other memory systems")
 assert all(f"https://docs.falkordb.com/agentic-memory/{n}" in last for n in ("graphiti", "mem0")), last
+# the counts the text states, the lesson table and its Start here links; no graph left behind
+notebook_checks.check_text(nb, n_tools=9)
+notebook_checks.check_graphs(nb, GRAPHS_BEFORE, store.admin_db().list_graphs())
 print(f"OK: {len(code)} code cells of webinar-local.ipynb ran with no model; fixed reads in place of ask_memory")

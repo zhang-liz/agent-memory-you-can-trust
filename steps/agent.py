@@ -186,7 +186,6 @@ def run_turn(agent, chat_id, message):
     system = PROMPT + "\n" + profile + (f"\nMemory note: {note}" if note else "")
     messages = [{"role": "system", "content": system}, *read_chat(agent.graph, chat_id),
                 {"role": "user", "content": message}]
-    save_message(agent.graph, chat_id, "user", message)            # the chat goes in the same graph
     turn = Turn(agent.graph, agent.reader, chat_id, message, agent.model)
     for _ in range(25):                                            # 2. the model works, one tool call at a time
         reply = agent.model.chat.completions.create(
@@ -200,6 +199,7 @@ def run_turn(agent, chat_id, message):
             result = call_tool(agent.tools, turn, call.function.name, call.function.arguments)
             messages.append({"role": "tool", "tool_call_id": call.id, "content": result})
             yield "tool result", result
+    save_message(agent.graph, chat_id, "user", message)            # saved with the reply: a failed turn saves nothing
     save_message(agent.graph, chat_id, "assistant", reply.content or "")
     yield "reply", reply.content or ""
     yield "write memory", memory.write_after_turn(agent.graph, chat_id)   # 3. AFTER the turn: write the staged facts

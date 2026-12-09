@@ -8,8 +8,9 @@ styles they like. One FalkorDB graph per customer, one shared catalog graph.
 
 ## Start
 
-You need Docker, [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you), and an
-OpenAI key for the live steps only. The setup check and the tests need no key.
+You need Docker, [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you), and a key for
+OpenAI or any OpenAI-compatible endpoint (set `OPENAI_BASE_URL`) for the live steps only. The setup check
+and the tests need no key.
 
 ```bash
 git clone https://github.com/zhang-liz/agent-memory-you-can-trust && cd agent-memory-you-can-trust
@@ -33,10 +34,12 @@ The notebook runs with no key. The three `chat(...)` cells call the model when `
 key, a scripted model runs in the same agent: chat 1, chat 2 and the swap in chat 3 make their tool
 calls through the same tools and the same write path.
 
-The notebook has three parts: set up FalkorDB (connect, one graph per customer, the store's data,
-the data model, the read-only login), connect the agent (save a fact, read it back, then wire memory
-into the agent), and use the memory (chats that write facts, and chats that read them). A short last
-section links to the FalkorDB guides for Graphiti, Mem0 and Cognee.
+The notebook has nine parts. Parts 1 to 3 build the agent and run it: set up FalkorDB (connect, one
+graph per customer, the store's data, the data model, the read-only login), build the agent (save a fact,
+read it back, the prompt, the stored chat, the tools, the loop), and use the memory (chats that write facts,
+and chats that read them). Part 4 sets up the lessons. Parts 5 to 8 are the lessons, one technique each:
+what to remember, when to read and write, how to store and find, and how to trust it. Part 9 lists what to
+take to your own agent. A short last section links to the FalkorDB guides for Graphiti and Mem0.
 
 Or run the same beats in the terminal:
 
@@ -87,9 +90,19 @@ OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=qwen3.5:9b
 | `steps/agent_local.py` | The agent of `webinar-local.ipynb`: the same write tools and loop as `steps/agent.py`, and read tools that run fixed queries from `steps/memory.py` (`READ_FACTS`, `GIFTS`); the model fills only the values |
 | `steps/agent.py` | The same agent as the notebook cells, for the tests and the scripts: the prompt, eight tools as plain functions, and one loop that reads memory before a message and writes it after the turn. The login picks the graph, the model never sees it |
 | `steps/llm.py` | The model client: one setting (`MODEL`), a hard dollar stop on each call (none for a model on this machine, which is free) |
-| `steps/show.py` | Display code for the notebook: `show` (a table), `draw` (the graph picture), `chat` (the printed steps of a turn) |
-| `steps/memory.py` | The write tools check the quote, then stage a candidate; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
+| `steps/show.py` | Display code for the notebook: `draw`, the picture of a customer's memory. The tables and the printed steps of a chat are code in the cells |
+| `steps/memory.py` | `check_and_stage` checks the quote, then stages a candidate; `promote` writes each fact with one query (add, update, delete as an end date, no change); the stored chat; the reads; `run_model_query` checks a query the model wrote (the `current` filter, labels and edge types from the schema) and runs it with the read-only login |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |
+| `steps/store_data.py` | The store's data: the catalog, four hand-made customers, and generated ones |
+| `steps/budget.py` | The hard dollar stop: a ledger file (`.ledger.json`) and the price ceiling |
+| `steps/agent_live.py`, `steps/1_threads.py` | The live agent on Emma's graph, beat by beat, and the restart beat (a new process reads the chat back) |
+| `stage.py` | The stage runner: one beat per command (see above) |
+| `verify.py` | Checks the setup and loads the demo data |
+| `scripts_make_store.py`, `scripts_load_store.py` | Make the store data, then load the catalog and customers 1 to 4 |
+| `scripts/make_local.py` | Builds `webinar-local.ipynb` from `webinar.ipynb` |
+| `scripts/toc.py` | Writes the contents cell at the top of a notebook; run it after a heading changes |
+| `docker-compose.yml`, `users.acl` | FalkorDB 6.2.1 with two logins: the app's and the read-only one |
+| `docs/how-it-fits.png` | The picture of the parts, shown at the top of the notebook |
 | `steps/6_evals.py` | Memory evals as Cypher checks, and the real `CREATE` bug that breaks one |
 | `steps/7_behavior_evals.py` | Behavior checks on the agent's replies |
 | `steps/5_multi_agent.py` | Only the supervisor stages; promote is the one writer; the returns subagent only reads (no model needed) |
@@ -109,8 +122,8 @@ Five things carry over to any agent, whatever it sells:
 
 | Take this | Where it is here |
 |---|---|
-| Typed write tools: the model picks from fixed lists (sizes, roles, styles), so it can only save what you can query | `make_tools` in `steps/memory.py` |
-| Stage, then promote: the quote is checked before the fact is staged and again at promote; one query writes each fact, keeps the quote, and reports what the database did | `door`, `promote` and `WRITE` in `steps/memory.py` |
+| Typed write tools: the model picks from fixed lists (sizes, roles, styles), so it can only save what you can query | `Size`, `Role` and `Style` in `steps/memory.py`; `save_size` and the other write tools in `steps/agent.py` |
+| Stage, then promote: the quote is checked before the fact is staged and again at promote; one query writes each fact, keeps the quote, and reports what the database did | `check_and_stage`, `promote` and `WRITE` in `steps/memory.py` |
 | End dates, not overwrites: an update or a delete sets `current=false` and `until`, so the history stays. "Forget" ends a fact; a real erase also deletes the Candidate nodes, the edge quotes and the chat thread (`GRAPH.DELETE` does all of it for one customer) | `WRITE` in `steps/memory.py` |
 | One graph per customer: the app picks the name from the login, the model never sees it | `graph_name` in `steps/store.py`, `build_agent` in `steps/agent.py` |
 | Exact tests on the graph's state: each check is a Cypher count, 0 is a pass | `CHECKS` in `steps/6_evals.py` |

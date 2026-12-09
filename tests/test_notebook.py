@@ -20,6 +20,12 @@ os.chdir(ROOT)
 
 nb = nbformat.read(ROOT / "webinar.ipynb", as_version=4)
 assert all(not c.get("outputs") for c in nb.cells if c.cell_type == "code"), "commit the notebook with its outputs cleared"
+sys.path.insert(0, str(ROOT / "steps"))
+sys.path.insert(0, str(ROOT / "tests"))
+import notebook_checks  # noqa: E402
+import store  # noqa: E402
+
+GRAPHS_BEFORE = store.admin_db().list_graphs()
 NotebookClient(nb, timeout=120, kernel_name="python3").execute()
 
 
@@ -73,9 +79,7 @@ assert heads[:3] == ["## 1. Set up FalkorDB", "## 2. Build the agent", "## 3. Us
 assert not (ROOT / "nb.py").exists(), "the notebook has no helper file"
 markdown = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
 
-sys.path.insert(0, str(ROOT / "steps"))
 import agent_live as live  # noqa: E402  (no model: NB_NO_MODEL is set above)
-import store  # noqa: E402
 
 ev = __import__("6_evals")
 
@@ -106,7 +110,7 @@ assert "user_c1 loaded: Emma" in loaded and "user_c2 loaded: Bob" in loaded, loa
 assert "store_catalog loaded" in cell('catalog = db.select_graph("store_catalog")')
 look = cell("RETURN o.id AS order, i.name AS item, i.size AS size")
 assert "Denim Jacket" in look and re.search(r"product\s+category", look), look
-model = cell("RETURN labels(a)[0], type(r), labels(b)[0], count(*)")
+model = cell("ORDER BY source, edge, target")
 assert "(:Person)-[:PLACED]->(:Order)" in model and "(:Item)-[:FOR]->(:Person)" in model, model
 assert "WEARS_SIZE {current, since, until, quote}" in markdown, "the data model picture"
 import memory  # noqa: E402
@@ -305,7 +309,14 @@ behavior = __import__("7_behavior_evals")
 for name, message, _ in behavior.CASES:      # the same five cases and messages as the script
     assert re.search(re.escape(name) + r"\s+" + re.escape(message), cases_out), (name, cases_out)
 assert "graph.ro_query(DISCOUNT)" in lesson[1].source and "scores.ro_query(CHAT_FACTS)" in lesson[2].source
-assert "lesson_copy(emma" in lesson[2].source and "RUNS = 3" in lesson[1].source
+assert "lesson_copy(emma" in lesson[2].source and "RUNS_PER_CASE = 3" in lesson[1].source
 assert cell('lesson_copy(emma, "user_c1_scores")').strip() == SKIP_LINE
 
+# the erase: her words are in no text or list, and the embedding of a changed text is gone too
+erased = cell("erase = erase_copy()                                  # a new copy")
+assert "her words are in no text or list" in erased and "embeddings of those texts left: 0" in erased, erased
+assert re.search(r"embeddings deleted [1-9]", erased), erased
+# the counts the text states, the lesson table and its Start here links; no graph left behind
+notebook_checks.check_text(nb, n_tools=8)
+notebook_checks.check_graphs(nb, GRAPHS_BEFORE, store.admin_db().list_graphs())
 print(f"OK: {len(code)} code cells ran with no model; the output is as the webinar shows it")

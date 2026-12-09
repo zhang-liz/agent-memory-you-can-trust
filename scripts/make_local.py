@@ -6,7 +6,7 @@ Every edit finds its place by text, never by cell number, and must match exactly
 webinar.ipynb that moves a cell still builds; a change that removes the text stops the script with the
 text it could not find. The changes:
 
-- title cell: the local model, no model key needed
+- title cell: the local model, no model key needed; "model key" becomes a model running on this machine
 - setup cell: the local server settings (base URL, a placeholder key, MODEL = LOCAL_MODEL or qwen3.5:9b)
 - reads: fixed read tools read_facts(person, fact, when) and my_gifts(which) in place of ask_memory;
   Turn has no model; the local PROMPT (steps/agent_local.py)
@@ -294,9 +294,21 @@ sub("- Check every save in code: the customer's own words, one fact per call, no
     "- Read with fixed queries held in the code: the model picks the tool and fills the values from short lists.\n"
     "- Check every save in code: the customer's own words, one fact per call, no card numbers and no email\n")
 
+# ---------------------------------------------------------------- no key: the model runs on this machine
+sub("| Section | Lesson | The question it answers | Model key | Start here |",
+    "| Section | Lesson | The question it answers | Local model | Start here |")
+sub('''With no model key, a lesson marked "yes" prints a skip line. A lesson marked "for ..." runs with no key; the
+key adds the part it names.''', '''With no model running, a lesson marked "yes" prints a skip line. A lesson marked "for ..." runs with no
+model; the model adds the part it names.''')
+resub(r"\bWith no model key\b", "With no model running", expect=2)
+resub(r"\bWith a model key\b", "With a model running", expect=3)
+sub("so the lesson needs no model key", "so the lesson needs no model")
+sub("the model then gets the ten tools", "the model then gets the eleven tools")
+
 # ---------------------------------------------------------------- nothing of the OpenAI copy is left
 everything = "\n".join(src(c) for c in cells)
-for gone in ("ask_memory", "budget.", "SPENT_BEFORE", "at most $", "price ceiling", "dollar", "money stop"):
+for gone in ("ask_memory", "budget.", "SPENT_BEFORE", "at most $", "price ceiling", "dollar", "money stop",
+             "model key", "ten tools", "eight tools"):
     assert gone not in everything, gone
 for c in cells:
     if c["cell_type"] == "code":
