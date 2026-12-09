@@ -7,14 +7,16 @@ The notebook (webinar.ipynb) builds this same code in its cells; tests/test_note
 With no model key (or NB_NO_MODEL=1) a scripted model stands in (steps/replay.py)."""
 import inspect
 import json
+import re
 from dataclasses import dataclass
 
+from falkordb import FalkorDB
 from pydantic import ValidationError, create_model
 
 import llm
 import memory
-from memory import Role, Size, Style, read_chat, save_message
-from store import graph_name, now_ms
+from memory import Role, Size, Style, profile_text, read_chat, save_message
+from store import ADMIN, DAY_MS, HOST, PORT, READER, now_ms
 
 PROMPT = """You are the store's shopping assistant for one signed-in customer.
 Memory: when the customer states a lasting fact about themselves or their people (sizes,
@@ -81,15 +83,62 @@ def mark_gift(turn, item: str, person: str, quote: str) -> str:
 
 
 # ---------------------------------------------------------------- the read tools: the read-only login
+def read_rows(graph, query, params=None):
+    """Run a read-only query, one second at most. Keep it in the log that memory.reads() returns."""
+    result = graph.ro_query(query, params or {}, timeout=1000)
+    rows = [dict(zip([column[1] for column in result.header], row)) for row in result.result_set]
+    memory.QUERY_LOG.append((query.strip(), rows))
+    return rows
+
+
+MY_ORDERS = """MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)
+               RETURN i.name AS item, i.size AS size_bought, o.at AS ordered_at,
+                      i.returned_at AS returned_at ORDER BY o.at DESC"""
+
+
 def my_orders(turn) -> str:
     """The customer's orders: items, the size bought, order and return dates (epoch ms)."""
-    return str(memory.do_my_orders(turn.reader))
+    return str(read_rows(turn.reader, MY_ORDERS))
+
+
+ORDERED_ITEMS = """MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)
+                   RETURN i.id, i.name ORDER BY o.at DESC"""
+GIFT_SIZE = """MATCH (o:Order)-[:CONTAINS]->(i:Item {id:$i})-[:FOR]->(p:Person)
+               OPTIONAL MATCH (p)-[r:WEARS_SIZE {current:true}]->(z:Size)
+               RETURN i.sku AS sku, i.name AS item, i.size AS bought, p.name AS gift_for,
+                      z.name AS their_size, o.at AS ordered_at"""
+STOCK_IN_SIZE = """MATCH (:Product {sku:$sku})-[s:IN_STOCK]->(:Size {name:$size})
+                   RETURN s.qty AS in_stock"""
+
+
+def find_item(reader, item):
+    """The id of the newest ordered item whose name has every word the customer used ("the denim jacket")."""
+    words = [w for w in re.findall(r"\w+", item.lower()) if w not in {"the", "my", "a", "an", "i", "bought"}]
+    for item_id, name in reader.ro_query(ORDERED_ITEMS).result_set:
+        if all(w in " ".join(re.findall(r"\w+", name.lower())) for w in words):
+            return item_id
+    return None
 
 
 def swap_options(turn, item: str) -> str:
     """The customer wants to swap or exchange a gift they bought. item: its name in their words,
     e.g. "jacket". Returns who it was for, their size now, stock in that size, and the return window."""
-    return memory.do_swap_options(turn.reader, memory.read_graph("store_catalog"), item, now_ms())
+    item_id = find_item(turn.reader, item)
+    if item_id is None:
+        return f"no {item!r} in the orders; call my_orders to see them"
+    rows = read_rows(turn.reader, GIFT_SIZE, {"i": item_id})
+    if not rows:
+        return "no gift found for that item; ask who it was for"
+    gift = rows[0]
+    if gift["their_size"] is None:
+        return f"{gift['item']} was a gift for {gift['gift_for']}, but their size is not known; ask for it"
+    catalog_graph = FalkorDB(host=HOST, port=PORT, **READER).select_graph("store_catalog")   # the read-only login
+    stock = read_rows(catalog_graph, STOCK_IN_SIZE, {"sku": gift["sku"], "size": gift["their_size"]})
+    days = (now_ms() - gift["ordered_at"]) // DAY_MS
+    return (f"{gift['item']} bought in {gift['bought']}, a gift for {gift['gift_for']}, who wears {gift['their_size']} now. "
+            f"In stock in {gift['their_size']}: {stock[0]['in_stock'] if stock else 0}. "
+            f"Ordered {days} days ago; returns and swaps are open for {memory.RETURN_DAYS} days after the order: "
+            + (f"{memory.RETURN_DAYS - days} days left." if days <= memory.RETURN_DAYS else "the window is closed."))
 
 
 def ask_memory(turn, question: str) -> str:
@@ -131,7 +180,7 @@ def call_tool(tools, turn, name, json_args):
 def run_turn(agent, chat_id, message):
     """One customer message. Yields each step as (name, data), so the caller can print it."""
     memory.clear_logs()
-    profile = memory.profile_text(agent.reader)                    # 1. BEFORE the message: read memory
+    profile = profile_text(agent.reader)                           # 1. BEFORE the message: read memory
     yield "read memory", profile
     note = memory.memory_note(agent.graph, chat_id)                # facts refused in the last turn, if any
     system = PROMPT + "\n" + profile + (f"\nMemory note: {note}" if note else "")
@@ -160,8 +209,9 @@ class Agent:
     """The assistant for one customer. The login gives the customer id. The model never sees it."""
 
     def __init__(self, customer_id, model=None, tools=None):
-        self.graph = memory.write_graph(customer_id)                  # user_c<id>, with the app's login
-        self.reader = memory.read_graph(graph_name(customer_id))      # the same graph, read-only login
+        name = f"user_c{int(customer_id)}"                                         # the customer's graph
+        self.graph = FalkorDB(host=HOST, port=PORT, **ADMIN).select_graph(name)      # the app's login
+        self.reader = FalkorDB(host=HOST, port=PORT, **READER).select_graph(name)    # the same graph, read-only login
         self.model = model or llm.client()
         self.tools = tools or WRITE_TOOLS + READ_TOOLS
 

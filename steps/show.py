@@ -1,17 +1,13 @@
-"""Display code for the notebook: a table, the picture of a customer's memory, and the steps of a chat.
+"""Display code for the notebook: the picture of a customer's memory.
 Nothing here writes to a graph or changes what the agent does."""
 import datetime as dt
-import json
 import logging
 import math
 import re
 import sys
-import textwrap
 
 import matplotlib.pyplot as plt
 import networkx as nx
-
-import memory
 
 if "ipykernel" in sys.modules:  # an alarm from the write after a turn is kept in memory.ALARM_LOG; no red log text on a shared screen
     logging.getLogger("memory").addHandler(logging.NullHandler())
@@ -21,24 +17,6 @@ if "ipykernel" in sys.modules:  # an alarm from the write after a turn is kept i
 def dates(text):
     """Times are stored as epoch milliseconds. Print them as dates."""
     return re.sub(r"\b1\d{12}\b", lambda m: dt.datetime.fromtimestamp(int(m.group()) / 1000).strftime("%b %d"), str(text))
-
-
-def show(graph, query, params=None):
-    """Run a read-only query on one graph and print the rows as a table."""
-    result = graph.ro_query(query, params)
-    names = [column[1] for column in result.header]
-    table([dict(zip(names, row)) for row in result.result_set])
-
-
-def table(rows):
-    """Print rows (a list of dicts) as a small table."""
-    if not rows:
-        print("(no rows)")
-        return
-    text = [{k: "" if v is None else dates(v) for k, v in row.items()} for row in rows]
-    width = {k: max([len(k)] + [len(row[k]) for row in text]) for k in text[0]}
-    for row in [dict(zip(width, width))] + text:
-        print("  ".join(row[k].ljust(width[k]) for k in width))
 
 
 MEMORY_EDGES = """MATCH (a)-[r]->(b) WHERE type(r) IN ['FAMILY', 'WEARS_SIZE', 'LIKES', 'FOR']
@@ -92,33 +70,3 @@ def draw(graph, new=None):
     plt.margins(0.1)
     plt.axis("off")
     plt.show()
-
-
-def chat(agent, chat_id, message):
-    """Send one customer message to the agent. Print each step of the turn as it happens."""
-    def say(label, text=""):
-        print(label)
-        for line in dates(text).splitlines():
-            print(textwrap.fill(line, 96, initial_indent="    ", subsequent_indent="    "))
-        print()
-
-    try:
-        for step, data in agent.turn(chat_id, message):
-            if step == "read memory":
-                say("BEFORE THE MESSAGE: read memory", data)
-                say("CUSTOMER", message)
-            elif step == "tool call":
-                name, args = data
-                say(f"AGENT calls the tool {name}", ", ".join(f"{k} = {v!r}" for k, v in json.loads(args).items()))
-            elif step == "tool result":
-                say("TOOL result", data)
-            elif step == "reply":
-                say("AGENT replies", data)
-            elif step == "write memory":
-                say("AFTER THE TURN: write memory", "\n".join(memory.promote_report()) or "nothing to write")
-    except (Exception, KeyboardInterrupt) as error:
-        if str(error).startswith("hard stop"):  # the spend limit in steps/budget.py: a second run stops the same way
-            print(f"The model was not called. The spend limit is reached ({error}).\n"
-                  "To go on, raise LIMIT_USD in steps/budget.py or delete the ledger file.")
-        else:
-            print(f"The model did not answer ({type(error).__name__}). Run the cell again.")
