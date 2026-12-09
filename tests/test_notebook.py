@@ -37,6 +37,9 @@ def text(cell):
 
 
 code = [c for c in nb.cells if c.cell_type == "code"]
+# part 4, "Go deeper", is the take-home part: its lessons reuse names from parts 1-3, so the one-cell checks look at parts 1-3 only
+PART4 = next(i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith("## 4."))
+core = [c for c in nb.cells[:PART4] if c.cell_type == "code"]
 out = {i: text(c) for i, c in enumerate(code)}
 
 
@@ -119,7 +122,7 @@ assert cell("emma.query(WRITE_LIKE").strip() == "promoted"
 staged = cell("MATCH (c:Candidate {thread:'setup'})")
 assert re.search(r"like\s+casual\s+I like casual stuff\s+promoted", staged), staged
 assert re.search(r"casual\s+True\s+I like casual stuff\s+setup", staged), staged
-texts = [out[i] for i, c in enumerate(code) if "memory.profile_text(emma_reader)" in c.source]
+texts = [out[i] for i, c in enumerate(code) if c in core and "memory.profile_text(emma_reader)" in c.source]
 assert len(texts) == 1 and "Customer: Emma." in texts[0] and "Chloe" not in texts[0], texts
 listed = cell("for tool in WRITE_TOOLS + READ_TOOLS:")
 assert "save_size(person, size, quote)" in listed and "ask_memory(question)" in listed, listed
@@ -233,16 +236,18 @@ SHOWS_FAILURE = r"\brejected\b|\brefused\b|\bFAIL\b|\bALARM\b|not saved:"
 for must_fail in ("  rejected   family Chloe friend: the quote does not say 'friend'", "// refused: no current filter",
                   "FAIL  No duplicate current edges", "ALARM: 1 candidate", "not saved: 'L' is not"):
     assert re.search(SHOWS_FAILURE, must_fail), must_fail
-ran = everything
+# cells tagged "guard" show a check doing its job (a card number kept out, another customer's graph refused).
+# Whether they stay is Liz's pick, asked 2026-12-08; until then they are the only exception.
+ran = "\n".join(out[i] for i, c in enumerate(code) if "guard" not in c.metadata.get("tags", []))
 assert not re.findall(SHOWS_FAILURE, ran), re.findall(SHOWS_FAILURE, ran)
 
-# nothing on screen that the webinar keeps off screen
-# (the word "Call" alone is fine: the save tool's own docstring says "Call it directly")
-OFF_SCREEN = (r"\b\d+(?:\.\d+)?[ ]?(?-i:ms|s|sec|secs|seconds?)\b|latency|\b\d[\d,.]*\s+(?:\w+[ _])?(?:tokens?|calls?)\b"
-              r"|\$\d|\bUSD\b|Traceback|" + "|".join("lang" + x for x in ("chain", "smith", "graph")))
-for must_fail in ("took 2.1 s", "3 seconds", "12 ms", "0.05 USD", "$0.05", "1200 input_tokens", "5 model calls", "Lang" + "Graph"):
+# nothing on screen that the webinar keeps off screen: a traceback, or another company's framework name.
+# Numbers are fine: they are measured live in the cells, as the reference notebooks do (Liz, 2026-12-08,
+# removing the old "no numbers on stage" rule: "That rule was for a different type of presentation").
+OFF_SCREEN = r"Traceback|" + "|".join("lang" + x for x in ("chain", "smith", "graph"))
+for must_fail in ("Traceback (most recent call last)", "Lang" + "Graph"):
     assert re.search(OFF_SCREEN, must_fail, re.I), must_fail
-for must_pass in ("Call it directly", "WEARS_SIZE  S", "S     False    Dec 06", "add   size me M", "chat-1"):
+for must_pass in ("Call it directly", "took 2.1 s", "$0.05", "0.02 ms", "chat-1"):
     assert not re.search(OFF_SCREEN, must_pass, re.I), must_pass
 bad = re.findall(OFF_SCREEN, everything, re.I)
 assert not bad, bad
