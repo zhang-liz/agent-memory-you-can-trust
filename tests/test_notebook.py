@@ -289,4 +289,23 @@ heads4 = [re.sub(r'\s*<a id="[^"]*"></a>$', "", h) for h in heads4]
 steps_at = heads4.index("The agent's own steps are memory too")
 assert heads4[steps_at + 1] == "Reuse the steps of a run that worked", heads4[steps_at:steps_at + 2]
 
+# part 8, "Score the agent's memory, three runs per case": right after the tool tests, the five cases of
+# steps/7_behavior_evals.py with the same checks, three runs each; with no model the loop prints the skip line
+SCORE = "Score the agent's memory, three runs per case"
+p8 = heads4.index("8. How to trust it")
+assert heads4[p8 + 2:p8 + 4] == ["Test which tool the agent picks", SCORE], heads4[p8:p8 + 4]
+assert f"| | {SCORE} |" in markdown, "its row in the lesson table"
+at = next(i for i, c in enumerate(nb.cells) if c.source.startswith(f"### {SCORE}"))
+lesson = nb.cells[at:at + 4]
+assert [c.cell_type for c in lesson] == ["markdown", "code", "code", "markdown"], [c.cell_type for c in lesson]
+assert "This runs on a copy of Emma's graph." in lesson[0].source and "In the output, look for" in lesson[0].source
+assert lesson[3].source.startswith("**Use it when**") and "It costs" in lesson[3].source, lesson[3].source
+cases_out = cell("CHAT_FACTS = ")
+behavior = __import__("7_behavior_evals")
+for name, message, _ in behavior.CASES:      # the same five cases and messages as the script
+    assert re.search(re.escape(name) + r"\s+" + re.escape(message), cases_out), (name, cases_out)
+assert "graph.ro_query(DISCOUNT)" in lesson[1].source and "scores.ro_query(CHAT_FACTS)" in lesson[2].source
+assert "lesson_copy(emma" in lesson[2].source and "RUNS = 3" in lesson[1].source
+assert cell('lesson_copy(emma, "user_c1_scores")').strip() == SKIP_LINE
+
 print(f"OK: {len(code)} code cells ran with no model; the output is as the webinar shows it")
