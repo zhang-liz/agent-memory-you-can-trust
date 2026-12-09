@@ -7,7 +7,7 @@ webinar.ipynb that moves a cell still builds; a change that removes the text sto
 text it could not find. The changes:
 
 - title cell: the local model, no model key needed
-- setup cell: the local server settings (base URL, a placeholder key, MODEL = LOCAL_MODEL or bonsai-2:27b)
+- setup cell: the local server settings (base URL, a placeholder key, MODEL = LOCAL_MODEL or qwen3.5:9b)
 - reads: fixed read tools read_facts(person, fact, when) and my_gifts(which) in place of ask_memory;
   Turn has no model; the local PROMPT (steps/agent_local.py)
 - the approval lesson: a question no fixed read covers
@@ -88,14 +88,14 @@ sub("# Memory for long-running agents you can trust\n",
     "This copy of the webinar notebook runs on a free model, on your own machine. The agent writes no query.\n"
     "Its read tools run fixed queries held in the code, and the model only fills in the values, picked from\n"
     "short lists. A small model picks from a list well.\n\n"
-    "The model is `bonsai-2:27b`. To use another model you pulled, set `LOCAL_MODEL` in `.env`.\n")
+    "The model is `qwen3.5:9b`. To use another model you pulled, set `LOCAL_MODEL` in `.env`.\n")
 sub("No model key? The notebook still runs. See the README.",
     "No local model running? The notebook still runs: a scripted model stands in. See the README.")
 sub('load_dotenv()                    # settings come from .env, with local defaults\n',
     'load_dotenv()                    # settings come from .env, with local defaults\n'
     'os.environ["OPENAI_BASE_URL"] = os.getenv("LOCAL_BASE_URL", "http://localhost:11434/v1")   # Ollama, on this machine\n'
     'os.environ["OPENAI_API_KEY"] = "ollama"                      # Ollama takes any key\n'
-    'os.environ["MODEL"] = os.getenv("LOCAL_MODEL", "bonsai-2:27b")   # the Ollama tag; not pulled: the scripted model runs\n')
+    'os.environ["MODEL"] = os.getenv("LOCAL_MODEL", "qwen3.5:9b")   # the Ollama tag; not pulled: the scripted model runs\n')
 sub("import llm                       # the model client, with a hard money stop",
     "import llm                       # the model client")
 

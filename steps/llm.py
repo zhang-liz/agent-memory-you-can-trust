@@ -20,7 +20,7 @@ import budget
 load_dotenv()
 PROVIDERS = ("openai:",)  # MODEL=openai:gpt-5.4-mini names the model gpt-5.4-mini
 _MODEL = os.getenv("MODEL", "no-model")
-NAME = _MODEL.split(":", 1)[1] if _MODEL.startswith(PROVIDERS) else _MODEL  # a local tag such as "bonsai-2:27b" stays whole
+NAME = _MODEL.split(":", 1)[1] if _MODEL.startswith(PROVIDERS) else _MODEL  # a local tag such as "qwen3.5:9b" stays whole
 
 
 def local():

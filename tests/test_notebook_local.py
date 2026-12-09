@@ -5,7 +5,7 @@
 It never calls a model: it sets NB_NO_MODEL=1 for the kernel. It resets Emma's and Bob's graphs.
 Checks: it runs clean; the agent reads with fixed queries (read_facts, my_gifts) in place of ask_memory;
 the agent cells are the code in steps/agent_local.py, steps/agent.py and steps/memory.py; the local model
-setup (bonsai-2:27b by default); no dollar lines; the contents links, parts 4-9 and the new lessons of
+setup (qwen3.5:9b by default); no dollar lines; the contents links, parts 4-9 and the new lessons of
 webinar.ipynb; no failure words outside the two "guard" cells; no "walk".
 webinar-local.ipynb is built from webinar.ipynb by make_local.py; this test is the check of that build.
 """
@@ -101,8 +101,8 @@ assert "Traceback" not in everything
 
 # the local model: set in the setup cell, the only cell that names the tool to install; free, so no dollar lines
 setup = code[0].source
-assert 'os.getenv("LOCAL_MODEL", "bonsai-2:27b")' in setup and "localhost:11434" in setup, setup
-assert "llm.NAME =" not in typed, "llm.py keeps a tag such as bonsai-2:27b whole"
+assert 'os.getenv("LOCAL_MODEL", "qwen3.5:9b")' in setup and "localhost:11434" in setup, setup
+assert "llm.NAME =" not in typed, "llm.py keeps a tag such as qwen3.5:9b whole"
 assert [c for c in nb.cells if "ollama" in c.source.lower()] == [code[0]], "the tool to install is named in the setup cell only"
 assert not re.search(r"\$\d|\$\{|at most \$|dollar|price ceiling|budget\.", typed + everything), "no dollar lines"
 assert not re.search(r"ornith", typed, re.I)

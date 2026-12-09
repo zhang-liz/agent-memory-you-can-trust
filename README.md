@@ -61,11 +61,11 @@ customer, one promote per customer at a time, and picks up what other chats left
 
 `webinar-local.ipynb` is the same notebook on a free model on your own machine, with no key. Its agent
 writes no query: it picks a read tool and fills in the values from short lists. The model is
-`bonsai-2:27b`, and it needs about 10 GB of free memory.
+`qwen3.5:9b`, and it needs about 8 GB of free memory.
 
 ```bash
 # install Ollama from https://ollama.com, then:
-ollama pull bonsai-2:27b
+ollama pull qwen3.5:9b
 uv run --group notebook jupyter lab webinar-local.ipynb
 ```
 
@@ -74,7 +74,7 @@ model: pull one with Ollama and set `LOCAL_EMBED_MODEL` in `.env`. Its calls spe
 dollar stop in `steps/budget.py`. The stage beats run on it too:
 
 ```bash
-OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=bonsai-2:27b AGENT=local uv run python stage.py open
+OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=qwen3.5:9b AGENT=local uv run python stage.py open
 ```
 
 ## What is where
