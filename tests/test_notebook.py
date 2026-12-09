@@ -66,7 +66,8 @@ for c in nb.cells:
         assert not [b for b in BANNED_IN_CELLS if b in c.source], c.source
     else:
         assert not re.search(r"^#.*\bfail", c.source, re.I | re.M), f"a heading names a failure:\n{c.source}"
-heads = [line for c in nb.cells if c.cell_type == "markdown" for line in c.source.splitlines() if line.startswith("## ")]
+heads = [line for c in nb.cells if c.cell_type == "markdown" for line in c.source.splitlines() if line.startswith("## ") and line != "## Contents"]
+heads = [re.sub(r'\s*<a id="[^"]*"></a>$', "", h) for h in heads]
 assert heads[:3] == ["## 1. Set up FalkorDB", "## 2. Build the agent", "## 3. Use the memory"], heads
 assert not (ROOT / "nb.py").exists(), "the notebook has no helper file"
 markdown = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
@@ -256,4 +257,12 @@ typed = "\n".join(c.source for c in nb.cells)
 bad = re.findall(OFF_SCREEN, typed, re.I)
 assert not bad, bad
 assert not re.search(r"\b1[5-9]\d{11}\b", everything), "a raw epoch time is on screen"
+# the contents cell at the top: every link jumps to a heading anchor (scripts/toc.py writes both)
+toc = nb.cells[1].source
+assert toc.startswith("## Contents"), "run python3 scripts/toc.py webinar.ipynb"
+anchors = set(re.findall(r'<a id="([^"]+)"></a>', "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")))
+links = re.findall(r"\]\(#([^)]+)\)", toc)
+assert links and set(links) <= anchors, set(links) - anchors
+assert len(links) == len(anchors), "a heading has no link in the contents cell"
+
 print(f"OK: {len(code)} code cells ran with no model; the output is as the webinar shows it")
