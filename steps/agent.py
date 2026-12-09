@@ -33,8 +33,8 @@ Reads, pick one:
 - any other question about people, gifts, returns or sizes: ask_memory, with the question as it is
 If my_orders cannot answer, call ask_memory before you answer.
 If a read finds nothing, say you don't know. Never guess a size.
-Reply in one or two short plain sentences, with no list. For a one-off need: say you will keep it in
-mind for this chat only, and ask one short question that helps with it."""
+Reply in English, in one or two short plain sentences, with no list and no dashes.
+For a one-off need: say you will keep it in mind for this chat only, and ask one short question that helps with it."""
 
 
 @dataclass
@@ -180,7 +180,7 @@ def run_turn(agent, chat_id, message):
     for _ in range(25):                                            # 2. the model works, one tool call at a time
         reply = agent.model.chat.completions.create(
             model=llm.NAME, messages=messages, tools=[spec(tool) for tool in agent.tools],
-            parallel_tool_calls=False).choices[0].message
+            parallel_tool_calls=False, temperature=0).choices[0].message
         messages.append(reply)
         if not reply.tool_calls:
             break

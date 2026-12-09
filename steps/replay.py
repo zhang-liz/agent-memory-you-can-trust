@@ -35,6 +35,7 @@ def script():
         "chat-2": (CHAT2, [("save_size", {"person": "Chloe", "size": "M", "quote": "Chloe is a medium now"}),
                            ("forget_style", {"style": "outdoor", "quote": "forget that I like outdoor stuff"})]),
         "chat-3": (SWAP, [("swap_options", {"item": "denim jacket"})]),
+        "chat-steps": (LINEN, [("swap_options", {"item": "linen shirt"})]),   # the steps lesson: she has no linen shirt
         "chat-4": (UNKNOWN, [("read_facts", {"person": "Jessica", "fact": "size", "when": "now"})]),
         "chat-5": (OPEN_Q, [("read_facts", {"person": "sister", "fact": "size", "when": "history"})]),
     }
@@ -44,27 +45,30 @@ SKIPPED = "(skipped: this cell needs a model key)"
 
 # Before and after: one message, without and with a memory in the system prompt. For each lesson: the first words
 # of the memory, then (tool calls, reply) without it and with it. The messages are the ones the notebook cells send.
-STEPS_ASK = "What did you look up for me last time?"
-RUN_ASK = "Chloe needs the jacket I gave her in a bigger size. Can I trade it?"
-PARTY = "I need shoes for my cousin's party on Friday"
+LINEN = "Can I swap the linen shirt I bought for a bigger size?"
+STEPS_ASK = "Last time I asked about an item that is not in my orders. Which item was it?"
+RUN_ASK = "Can I trade Chloe's present for the next size up?"
+PRICE_ASK = "The coat I am buying is a gift. Can you leave the price off?"
 LONG_ASK = "Yes, wrap it for Chloe. When will it all arrive?"
 SCRIPTED = "(no model key: a scripted reply) "
 SIDES = {
     STEPS_ASK: ("Your tool calls in earlier chats",
-                ([], SCRIPTED + "I have no record of what I looked up for you before."),
-                ([], SCRIPTED + "Last time I checked the swap options for your denim jacket, the gift for Chloe.")),
+                ([], SCRIPTED + "I don't know which item that was."),
+                ([], SCRIPTED + "It was a linen shirt, and it is not in your orders.")),
     RUN_ASK: ("A past request like this one worked",
-              ([("my_orders", {})], SCRIPTED + "Here are your orders. Which item do you want to trade?"),
-              ([("swap_options", {"item": "jacket"})], SCRIPTED + "Chloe wears M now, and the jacket is in stock in M.")),
-    PARTY: ("Turns like this one",
-            ([], SCRIPTED + "Noted: I saved that you need shoes for your cousin's party on Friday."),
-            ([], SCRIPTED + "I will keep the party in mind for this chat only. What size of shoes do you need?")),
-    LONG_ASK: ("", ([], ""), ([], SCRIPTED + "I will wrap the scarf for Chloe. It all goes to your home, after 6 in the evening.")),
+              ([("swap_options", {"item": "present"})], SCRIPTED.strip()),
+              ([("swap_options", {"item": "denim jacket"})], SCRIPTED.strip())),
+    PRICE_ASK: ("Turns like this one",
+                ([], SCRIPTED + "I will keep that in mind for this chat only. Who is the coat for?"),
+                ([], SCRIPTED + "Every order can ship with a gift receipt, with no price on it.")),
+    LONG_ASK: ("", ([], ""), ([], SCRIPTED + "I will wrap the scarf for Chloe. It all comes to your home on Thursday, "
+                                             "after 6 in the evening.")),
 }  # LONG_ASK: the same reply on both sides (an empty marker is in every prompt); that lesson counts the prompt words
-SUMMARIZE = "Summarize this chat in three short sentences."     # the summary lesson's system prompt starts so
-SUMMARY = ("(no model key: a scripted summary) Emma needs a formal outfit for a wedding on Saturday: the Wool Overcoat "
-           "and an Oxford Shirt, both in M. Send them to her home after 6 in the evening. No gift wrap, and the "
-           "receipt goes in the box.")
+SUMMARIZE = "Summarize this chat in three short sentences"     # the summary lesson's system prompt starts so
+SUMMARY = ("(no model key: a scripted summary) Emma needs a formal outfit for a wedding outside on Saturday evening: "
+           "the Wool Overcoat and a white Oxford Shirt, both in M. They go to her home on Thursday, after 6 in the "
+           "evening, with no gift wrap and the receipt in the box. Her sister Chloe comes too and gets cold in the "
+           "evening: a scarf for her is still open.")
 
 
 def scripted_model():
@@ -102,7 +106,7 @@ def scripted_model():
                            "function": {"name": name, "arguments": json.dumps(args)}}]
         elif system.startswith(SUMMARIZE) or thread == "side":
             text = side_reply
-        elif thread == "chat-3":
+        elif thread in ("chat-3", "chat-steps"):
             text = "(no model key: a scripted model called the swap tool for this chat; its reads are real)"
         elif thread in ("chat-4", "chat-5"):
             text = "(no model key: a scripted model called the read tool for this chat; its reads are real)"

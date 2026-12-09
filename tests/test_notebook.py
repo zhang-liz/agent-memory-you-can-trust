@@ -292,7 +292,7 @@ SKIP_LINE = "(skipped: this cell needs a model key)"
 import replay  # noqa: E402
 chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
 assert any("image/png" in o.get("data", {}) for o in chart.outputs), text(chart)
-assert cell("long = summary_copy()").strip().startswith("(no model key: a scripted summary)")
+assert cell("long = summary_copy()").startswith("THE SUMMARY\n    (no model key: a scripted summary)")
 counts = cell("print(\"the whole chat:\", words(read_chat(long, \"chat-6\")), \"words\")")
 assert re.search(r"the whole chat: \d+ words\nsummary \+ last 4 messages: \d+ words", counts), counts
 assert "agent.history = chat_in_prompt" in next(c.source for c in code if "def chat_in_prompt(" in c.source)
@@ -308,7 +308,8 @@ assert runs_out.count("worked ") == 3 and runs_out.count("did not work ") == 1, 
 assert "swap_options" in runs_out and "save_family then save_size" in runs_out, runs_out
 found = cell("FIND_RUN = ")           # with no model: the run found by its words, then the first step without and with it
 assert "THE CLOSEST RUN THAT WORKED: 'Can I exchange the gift I bought Chloe?'" in found, found
-assert re.search(r"WITHOUT THE RUN\n\s+tools called: my_orders", found) and re.search(r"WITH THE RUN\n\s+tools called: swap_options", found), found
+assert re.search(r"WITHOUT THE RUN\n\s+tools called: swap_options \{\"item\": \"present\"\}\n\s+tool result: no 'present' in the orders", found), found
+assert re.search(r"WITH THE RUN\n\s+tools called: swap_options \{\"item\": \"denim jacket\"\}\n\s+tool result: Denim Jacket bought in S", found), found
 assert literal("FIND_RUN = ", "message") == replay.RUN_ASK
 # part 4, "The agent's own steps are memory too": the same question without and with the saved steps, through run_turn
 sides = cell("STEPS_ASK = ")
@@ -319,7 +320,7 @@ assert literal("STEPS_ASK = ", "STEPS_ASK") == replay.STEPS_ASK
 # part 5, "Past examples steer the next answer": found by their words with no model, then without and with them
 shots = cell("CLOSE_BY_WORDS = ")
 assert shots.count("- Customer: ") == 2 and "save nothing" in shots, shots
-for _, reply in replay.SIDES[replay.PARTY][1:]:
+for _, reply in replay.SIDES[replay.PRICE_ASK][1:]:
     assert squash(reply[1]) in squash(shots), (reply, shots)
 heads4 = [re.sub(r"^#+ ", "", line) for c in nb.cells if c.cell_type == "markdown"
           for line in c.source.splitlines()[:1] if re.match(r"#{2,4} ", line)]

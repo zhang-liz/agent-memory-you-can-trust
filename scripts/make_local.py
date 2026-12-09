@@ -137,7 +137,7 @@ sub("- any other question about people, gifts, returns or sizes: ask_memory, wit
     "  they said it (\"Jessica\", \"sister\"), \"me\" for the customer, or \"everyone\" only for all their people.\n"
     "  when: \"history\" if they ask about before or a change, else \"now\"\n")
 sub("\n    model: object      # the model client, for ask_memory", "")
-resub(r"(Turn\([^\n]*?), (?:agent\.model|None)(, agent\.find)?\)", r"\1\2)", expect=7)   # Turn has no model field
+resub(r"(Turn\([^\n]*?), (?:agent\.model|None)(, agent\.find)?\)", r"\1\2)", expect=8)   # Turn has no model field
 
 # ---------------------------------------------------------------- the read tools: fixed reads in place of ask_memory
 sub("The three read tools. They use the read-only login. `read_rows` runs one read-only query and keeps it in\n"
