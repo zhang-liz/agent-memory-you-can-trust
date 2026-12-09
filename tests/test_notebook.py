@@ -57,8 +57,9 @@ def squash(s):
     return " ".join(s.split())
 
 # The notebook shows how to build it the right way, step by step. No cell shows a failure on purpose.
-# The code is in the cells, as in the reference notebooks: the queries, the tools and the agent loop.
-# Only display code (a table, the picture, the printed steps) is in steps/show.py. No printouts of repo files.
+# The code is in the cells, as in the reference notebooks: the queries, the tools, the agent loop, and the code
+# that prints the rows and the steps of a chat (Liz, 2026-12-09: "show as much as possible to the user how to
+# actually do it"). Only the picture (draw) is in steps/show.py. No printouts of repo files.
 BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", "missing_current(", ".stage(",
                    "promote_now(", "behavior(", "src(", "import nb", "from nb", "recover(")
 for c in nb.cells:
@@ -116,14 +117,14 @@ assert len(picture) == 5 and all(x in memory.SCHEMA for x in picture), \
 acl = next(x for x in (ROOT / "users.acl").read_text().splitlines() if x.startswith("user reader "))
 rule = " ".join(f for f in acl.split() if not f.startswith((">", "#")))
 assert rule in markdown and "+graph.ro_query" in rule and "-@all" in rule, rule
-assert re.search(r"customer\s*\n\s*Emma\s*$", cell('username="reader"').strip(), re.M)
+assert re.search(r"customer\s*\n\s*Emma\s*$", cell('"username": "reader"').strip(), re.M)
 
 # 2. Build the agent: one fact saved by hand through the real write path, the memory text, the prompt, the tools, the loop
 assert cell("emma.query(WRITE_LIKE").strip() == "promoted"
 staged = cell("MATCH (c:Candidate {thread:'setup'})")
 assert re.search(r"like\s+casual\s+I like casual stuff\s+promoted", staged), staged
 assert re.search(r"casual\s+True\s+I like casual stuff\s+setup", staged), staged
-texts = [out[i] for i, c in enumerate(code) if c in core and "memory.profile_text(emma_reader)" in c.source]
+texts = [out[i] for i, c in enumerate(code) if c in core and "profile_text(emma_reader)" in c.source]
 assert len(texts) == 1 and "Customer: Emma." in texts[0] and "Chloe" not in texts[0], texts
 listed = cell("for tool in WRITE_TOOLS + READ_TOOLS:")
 assert "save_size(person, size, quote)" in listed and "ask_memory(question)" in listed, listed
@@ -140,9 +141,10 @@ assert sum(bool(re.search(r"^chat\(", c.source, re.M)) for c in code) == 3
 # the agent is built in the cells: the prompt, the chat storage, the tools, what the model sees, the loop, the agent.
 # Each line of those cells is a line of steps/agent.py or steps/memory.py, so the notebook and the repo cannot drift.
 repo_lines = {line.strip() for f in ("agent.py", "memory.py") for line in (ROOT / "steps" / f).read_text().splitlines()}
-NOTEBOOK_ONLY = ("for tool in WRITE_TOOLS + READ_TOOLS:", 'print(f"{tool.__name__}(', "agent = Agent(customer_id=1)")
-for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_size(", "def my_orders(", "def arguments(tool):",
-               "def run_turn(agent, chat_id, message):", "class Agent:"):
+NOTEBOOK_ONLY = ("for tool in WRITE_TOOLS + READ_TOOLS:", 'print(f"{tool.__name__}(', "agent = Agent(customer_id=1)",
+                 "print(textwrap.fill(profile_text(emma_reader), 100))")
+for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_size(", "def profile_text(", "def my_orders(",
+               "def swap_options(", "def ask_memory(", "def arguments(tool):", "def run_turn(agent, chat_id, message):", "class Agent:"):
     built = [c.source for c in code if marker in c.source]
     assert len(built) == 1, f"one cell builds {marker!r}"
     for line in built[0].splitlines():
@@ -171,8 +173,12 @@ assert "Messages in chat 3 before this one: 0" in cell('chat(agent, "chat-3"'), 
 
 import show  # noqa: E402  (display code only)
 assert flat(show.MEMORY_EDGES) in flat(markdown), "the query behind the picture is shown"
-for name in ("def show(", "def table(", "def draw(", "def chat("):
-    assert not [c for c in code if name in c.source], f"display code is in steps/show.py: {name}"
+assert not [c for c in code if "def draw(" in c.source], "the picture code is in steps/show.py"
+for name in ("def print_rows(", "def print_table(", "def chat("):
+    assert len([c for c in code if name in c.source]) == 1, f"one cell defines {name}"
+assert not [c for c in code if re.search(r"(?<![\w.])(show|table)\(", c.source)], "every query and its rows are printed in the cell"
+assert not [c for c in code if re.search(r"memory\.(read_graph|write_graph|profile_text|do_my_orders|do_swap_options)\(", c.source)], \
+    "the logins, the memory text and the read tools are code in the cells"
 
 # the pictures: Emma's graph three times (after the first fact, chat 1, chat 2)
 drawn = [c for c in code if re.search(r"^draw\(emma", c.source, re.M)]
@@ -215,7 +221,7 @@ plan = cell("emma.explain(FOLLOW_LINKS")
 assert "Node By Index Scan | (i:Item)" in plan and plan.count("Conditional Traverse") == 2, plan
 assert "Label Scan" not in plan, plan
 # the read runs two times: after chat 1 (Chloe wears S) and after chat 3 (the same query, now M)
-reads_ = [i for i, c in enumerate(code) if 'show(emma, FOLLOW_LINKS, {"jacket": "i1"})' in c.source]
+reads_ = [i for i, c in enumerate(code) if 'print_rows(emma.ro_query(FOLLOW_LINKS, {"jacket": "i1"}))' in c.source]
 assert len(reads_) == 2, reads_
 assert re.search(r"item\s+gift_for\s+size\s*\n\s*Denim Jacket\s+Chloe\s+S\s*$", out[reads_[0]].strip()), out[reads_[0]]
 assert re.search(r"Denim Jacket\s+Chloe\s+M\s*$", out[reads_[1]].strip()), out[reads_[1]]
