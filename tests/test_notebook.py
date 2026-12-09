@@ -286,8 +286,8 @@ assert links and set(links) <= anchors, set(links) - anchors
 assert len(links) == len(anchors - {"contents"}), "a heading has no link in the contents cell"
 
 
-# part 5, "Keep a long chat small": with no model a scripted summary stands in, so the chart draws and the agent
-# keeps the summary: one turn in the long chat, its prompt words with the whole chat and with the summary
+# part 5, "Keep a long chat small": with no model a scripted summary stands in, so the chart draws, the counts
+# print, and the agent keeps the summary
 SKIP_LINE = "(skipped: this cell needs a model key)"
 import replay  # noqa: E402
 chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
@@ -296,10 +296,9 @@ assert cell("long = summary_copy()").startswith("THE SUMMARY\n    (no model key:
 counts = cell("print(\"the whole chat:\", words(read_chat(long, \"chat-6\")), \"words\")")
 assert re.search(r"the whole chat: \d+ words\nsummary \+ last 4 messages: \d+ words", counts), counts
 assert "agent.history = chat_in_prompt" in next(c.source for c in code if "def chat_in_prompt(" in c.source)
-grew = cell("class PromptWords:")
-sizes = [int(n) for n in re.findall(r"^THE (?:WHOLE CHAT|SUMMARY \+ LAST 4): (\d+) words in the prompt$", grew, re.M)]
-assert len(sizes) == 2 and sizes[1] < sizes[0], grew
-assert squash(grew).count(squash(replay.SIDES[replay.LONG_ASK][2][1])) == 2 and literal("class PromptWords:", "LONG_ASK") == replay.LONG_ASK
+sizes = [int(n) for n in re.findall(r"^(?:the whole chat|summary \+ last 4 messages): (\d+) words$", counts, re.M)]
+assert len(sizes) == 2 and sizes[1] < sizes[0], counts
+assert "user_c1_summary" not in store.admin_db().list_graphs(), "the lesson deletes its copy"
 # part 4, "Reuse the steps of a run that worked": the runs are saved with no model; the search needs one
 assert re.search(r"^#{2,4} Reuse the steps of a run that worked\b", markdown, re.M), "the lesson heading"
 assert "| Reuse the steps of a run that worked |" in markdown, "its row in its part's lesson table"

@@ -71,12 +71,14 @@ writes no query: it picks a read tool and fills in the values from short lists. 
 ```bash
 # install Ollama from https://ollama.com, then:
 ollama pull qwen3.5:9b
+ollama pull nomic-embed-text      # the embedding model of the search lessons
 uv run --group notebook jupyter lab webinar-local.ipynb
 ```
 
-To use another model you pulled, set `LOCAL_MODEL` in `.env`. The search lessons also need an embedding
-model: pull one with Ollama and set `LOCAL_EMBED_MODEL` in `.env`. Its calls spend no money, so they skip the
-dollar stop in `steps/budget.py`. The stage beats run on it too:
+To use another model you pulled, set `LOCAL_MODEL` in `.env`. The search lessons use the embedding model
+`nomic-embed-text`; to use another one you pulled, set `LOCAL_EMBED_MODEL`. Not pulled: those cells print a
+skip line. Calls to a model on this machine spend no money, so they skip the dollar stop in
+`steps/budget.py`. The stage beats run on the local model too:
 
 ```bash
 OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=qwen3.5:9b AGENT=local uv run python stage.py open

@@ -150,7 +150,7 @@ assert not [c for c in code if '"i1"' in c.source], "find_items finds the item i
 assert "WITHOUT THE STEPS" in cell("STEPS_ASK = ") and "WITH THE STEPS" in cell("STEPS_ASK = ")
 assert re.search(r"WITH THE RUN\n\s+tools called: swap_options", cell("FIND_RUN = "))
 assert "WITHOUT THE EXAMPLES" in cell("CLOSE_BY_WORDS = ") and "WITH THE EXAMPLES" in cell("CLOSE_BY_WORDS = ")
-sizes = [int(n) for n in re.findall(r"^THE (?:WHOLE CHAT|SUMMARY \+ LAST 4): (\d+) words in the prompt$", cell("class PromptWords:"), re.M)]
+sizes = [int(n) for n in re.findall(r"^(?:the whole chat|summary \+ last 4 messages): (\d+) words$", cell('print("the whole chat:"'), re.M)]
 assert len(sizes) == 2 and sizes[1] < sizes[0], sizes
 assert re.search(r"^1000 customer graphs made in", cell('names = [f"user_c_scale{n}" for n in range(1, 1001)]'), re.M)
 markdown = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")

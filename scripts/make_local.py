@@ -14,7 +14,10 @@ text it could not find. The changes:
 - the approval lesson: a question no fixed read covers; the cells that let the model write a query (the
   schema, the prompt, write_query, the check, run_model_query) move from part 2 into this lesson
 - money: no dollar lines; the cost lesson shows tokens and seconds
-- embeddings: an embedding model on this machine (LOCAL_EMBED_MODEL); none set: those cells print the skip line
+- embeddings: an embedding model on this machine (LOCAL_EMBED_MODEL, or nomic-embed-text); not pulled: those cells
+  print the skip line
+- a small model's rules: "I don't know" in those words; a reply rule with a word count in "Rules that learn";
+  temperature 0 for the rules rewrite and for the facts read from a chat later, so each run gives the same answer
 """
 
 import ast
@@ -137,6 +140,8 @@ sub("- any other question about people, gifts, returns or sizes: ask_memory, wit
     "  they said it (\"Jessica\", \"sister\"), \"me\" for the customer, or \"everyone\" only for all their people.\n"
     "  when: \"history\" if they ask about before or a change, else \"now\"\n")
 sub("\n    model: object      # the model client, for ask_memory", "")
+sub("If a read finds nothing, say you don't know. Never guess a size.\n",    # a small model keeps the exact words
+    "If a read finds nothing, say \"I don't know\" in those words. Never guess a size.\n")
 resub(r"(Turn\([^\n]*?), (?:agent\.model|None)(, agent\.find)?\)", r"\1\2)", expect=8)   # Turn has no model field
 
 # ---------------------------------------------------------------- the read tools: fixed reads in place of ask_memory
@@ -198,11 +203,13 @@ sub('''    except budget.SpendLimit as error:     # the dollar stop: a second ru
 # ---------------------------------------------------------------- lessons: tools named, tokens and seconds in place of dollars
 sub('''same meaning get close numbers. This cell sets up that call, with the same dollar stop as the chat model. The
 ledger charges it at the chat price ceiling in `budget.py`, so a cost line says "at most". A vector index''',
-    '''same meaning get close numbers. This cell sets up that call, to an embedding model on this machine: set
-`LOCAL_EMBED_MODEL` in `.env` to one you pulled. With none set, the cells that need it print the skip line.
-A vector index''')
+    '''same meaning get close numbers. This cell sets up that call, to an embedding model on this machine:
+`nomic-embed-text`, or the one you set in `LOCAL_EMBED_MODEL` in `.env`. If it is not pulled, the cells that need
+it print the skip line. A vector index''')
 sub('EMBED_MODEL = os.getenv("EMBED_MODEL", "text-embedding-3-small")',
-    'EMBED_MODEL = os.getenv("LOCAL_EMBED_MODEL", "")      # an embedding model pulled on this machine')
+    'EMBED_MODEL = os.getenv("LOCAL_EMBED_MODEL", "nomic-embed-text")   # an embedding model on this machine\n'
+    'if not llm.no_model() and not {EMBED_MODEL, EMBED_MODEL + ":latest"} & {m.id for m in OpenAI().models.list()}:\n'
+    '    EMBED_MODEL = ""                                  # not pulled: the cells that need it print the skip line')
 sub('SKIPPED = "(skipped: this cell needs a model key)"', 'SKIPPED = "(skipped: this cell needs a model on this machine)"')
 EMBEDS = ("embed(", "by_meaning(", "index_quotes(", "search_copy", "examples_catalog", "policy_catalog")
 gated = 0
@@ -231,6 +238,18 @@ sub("so the other lessons keep the agent's eight tools.", "so the other lessons 
 sub("also gives the ten tools to the model", "also gives the eleven tools to the model")
 sub("# the eight tools and the two new ones", "# the nine tools and the two new ones")
 sub('"ask_memory with the question as it is")', '"read_facts everyone size now")')
+
+# ---------------------------------------------------------------- facts out of a chat later: the same answer each run
+sub("            model=llm.NAME, tools=[spec(tool) for tool in WRITE_TOOLS],\n",
+    "            model=llm.NAME, tools=[spec(tool) for tool in WRITE_TOOLS], temperature=0,\n")
+
+# ---------------------------------------------------------------- rules that learn: a rule a small model keeps
+sub('feedback = "Replies are too long. Keep them to one short sentence."',
+    'feedback = "Replies are too long. Keep each reply to one sentence of at most 15 words."   # a count a small model keeps')
+sub('"Copy every sentence of the Memory part word for word. Return only the new instructions.")',
+    '"Copy every sentence of the Memory part word for word. Return only the new instructions, with no heading.")')
+sub("""        new_rules = agent.model.chat.completions.create(model=llm.NAME, messages=[""",
+    """        new_rules = agent.model.chat.completions.create(model=llm.NAME, temperature=0, messages=[""")
 
 # ---------------------------------------------------------------- the approval lesson: the special case
 sub("| A person approves a query the model wrote | Who checks a query before it runs? | to write the query |",

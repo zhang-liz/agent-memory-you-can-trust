@@ -3,8 +3,8 @@
     python3 tests/check_live_run.py out-openai.ipynb
 
 It fails (exit 1) and lists each cell, by index and heading, where:
-  (a) the two sides of a before/after print the same text, or nearly: WITHOUT X and WITH X, MEMORY OFF and MEMORY ON,
-      THE WHOLE CHAT and THE SUMMARY + LAST n (each side: the rest of its label line and the indented text under it).
+  (a) the two sides of a before/after print the same text, or nearly: WITHOUT X and WITH X, MEMORY OFF and MEMORY ON
+      (each side: the rest of its label line and the indented text under it).
       Same after lowercasing and dropping punctuation, or more than 85% alike (difflib ratio), counts as the same.
   (b) an output holds an em or en dash
   (c) an output holds a letter that is not a Latin letter (a stray word in another script)
@@ -18,7 +18,7 @@ import sys
 import unicodedata
 
 # a side label starts a line; its text is the rest of that line and the indented lines under it
-BEFORE = re.compile(r"^(?:WITHOUT (?P<what>THE [A-Z' ]+)|MEMORY OFF|THE WHOLE CHAT)(?P<rest>.*)$")
+BEFORE = re.compile(r"^(?:WITHOUT (?P<what>THE [A-Z' ]+)|MEMORY OFF)(?P<rest>.*)$")
 SIMILAR = 0.85    # two sides more alike than this teach nothing
 
 
@@ -27,7 +27,7 @@ def plain(text):
     return " ".join(re.sub(r"[^\w\s]", " ", text.lower()).split())
 
 
-AFTER = re.compile(r"^(?:WITH (?P<what>THE [A-Z' ]+)|MEMORY ON|THE SUMMARY \+ LAST \d+)(?P<rest>.*)$")
+AFTER = re.compile(r"^(?:WITH (?P<what>THE [A-Z' ]+)|MEMORY ON)(?P<rest>.*)$")
 
 
 def output_text(cell):

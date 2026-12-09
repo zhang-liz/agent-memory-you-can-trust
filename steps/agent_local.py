@@ -36,7 +36,7 @@ Reads, pick one:
 - sizes, styles or family, now or before: read_facts. person: the name or role they asked about, as
   they said it ("Jessica", "sister"), "me" for the customer, or "everyone" only for all their people.
   when: "history" if they ask about before or a change, else "now"
-If a read finds nothing, say you don't know. Never guess a size.
+If a read finds nothing, say "I don't know" in those words. Never guess a size.
 Reply in English, in one or two short plain sentences, with no list and no dashes.
 For a one-off need: say you will keep it in mind for this chat only, and ask one short question that helps with it."""
 
