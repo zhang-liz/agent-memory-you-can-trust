@@ -228,10 +228,10 @@ assert re.search(r"Denim Jacket\s+Chloe\s+M\s*$", out[reads_[1]].strip()), out[r
 order_ = [next(i for i, c in enumerate(code) if s in c.source) for s in ('chat(agent, "chat-1"', "emma.explain(FOLLOW_LINKS", 'chat(agent, "chat-2"')]
 assert reads_[0] < order_[1] and order_ == sorted(order_) and reads_[1] > order_[2], "read and plan after chat 1; the read again after chat 2"
 
-# the optional last section: small, text only, three docs links; and no banned name anywhere
+# the optional last section: small, text only, two docs links (Liz removed Cognee on 2026-12-09); and no banned name anywhere
 last = nb.cells[-1]
 assert last.cell_type == "markdown" and last.source.startswith("## Optional: FalkorDB under other memory systems")
-for name in ("graphiti", "mem0", "cognee"):
+for name in ("graphiti", "mem0"):
     assert f"https://docs.falkordb.com/agentic-memory/{name}" in last.source, name
 assert len(last.source.splitlines()) <= 25, "the optional section stays small"
 whole = "\n".join(c.source for c in nb.cells)
