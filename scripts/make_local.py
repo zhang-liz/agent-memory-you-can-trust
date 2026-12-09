@@ -8,13 +8,16 @@ text it could not find. The changes:
 
 - title cell: the local model, no model key needed; "model key" becomes a model running on this machine
 - setup cell: the local server settings (base URL, a placeholder key, MODEL = LOCAL_MODEL or qwen3.5:9b)
-- reads: fixed read tools read_facts(person, fact, when) and my_gifts(which) in place of ask_memory;
-  Turn has no model; the local PROMPT (steps/agent_local.py)
-- the approval lesson: a question no fixed read covers
+- reads: fixed read tools read_facts(person, fact, when) and my_gifts(which) in place of ask_memory, with
+  their queries and helpers in cells; Turn has no model; the local PROMPT (steps/agent_local.py)
+- the model client: the model on this machine, free, so no dollar stop
+- the approval lesson: a question no fixed read covers; the cells that let the model write a query (the
+  schema, the prompt, write_query, the check, run_model_query) move from part 2 into this lesson
 - money: no dollar lines; the cost lesson shows tokens and seconds
 - embeddings: an embedding model on this machine (LOCAL_EMBED_MODEL); none set: those cells print the skip line
 """
 
+import ast
 import json
 import pathlib
 import re
@@ -23,6 +26,24 @@ import sys
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 nb = json.loads((ROOT / "webinar.ipynb").read_text())
 cells = nb["cells"]
+
+
+def seg(module, *names):
+    """The whole lines of these top-level definitions, as they are in steps/<module>.py, so the cells and the
+    repo keep the same text (tests/notebook_checks.py checks it)."""
+    text = (ROOT / "steps" / f"{module}.py").read_text()
+    lines, out = text.splitlines(), []
+    for name in names:
+        hits = [n for n in ast.parse(text).body
+                if (isinstance(n, (ast.FunctionDef, ast.ClassDef)) and n.name == name)
+                or (isinstance(n, ast.Assign) and any(getattr(t, "id", None) == name for t in n.targets))]
+        assert len(hits) == 1, (module, name)
+        out.append((isinstance(hits[0], (ast.FunctionDef, ast.ClassDef)),
+                    "\n".join(lines[hits[0].lineno - 1:hits[0].end_lineno])))
+    joined = out[0][1]
+    for (prev_def, _), (is_def, body) in zip(out, out[1:]):
+        joined += ("\n\n\n" if prev_def or is_def else "\n") + body
+    return joined
 
 
 def src(c):
@@ -96,8 +117,15 @@ sub('load_dotenv()                    # settings come from .env, with local defa
     'os.environ["OPENAI_BASE_URL"] = os.getenv("LOCAL_BASE_URL", "http://localhost:11434/v1")   # Ollama, on this machine\n'
     'os.environ["OPENAI_API_KEY"] = "ollama"                      # Ollama takes any key\n'
     'os.environ["MODEL"] = os.getenv("LOCAL_MODEL", "qwen3.5:9b")   # the Ollama tag; not pulled: the scripted model runs\n')
-sub("import llm                       # the model client, with a hard money stop",
-    "import llm                       # the model client")
+sub("import budget                    # the ledger file of the dollar stop\n", "")
+sub("""(`steps/replay.py`), the
+model settings (`steps/llm.py`: the model's name, and whether a model can be called), and the ledger file
+of the dollar stop (`steps/budget.py`).""", """(`steps/replay.py`), and the
+model settings (`steps/llm.py`: the model's name, and whether a model can be called).""")
+sub("Five small things stay in `steps/`", "Four small things stay in `steps/`")
+sub("recorded replies that play with no model key", "recorded replies that play with no model running")
+sub("import replay                    # with no model key, recorded replies play",
+    "import replay                    # with no model running, recorded replies play")
 
 # ---------------------------------------------------------------- the read-only login, the prompt, Turn
 sub("The app writes with its own login. Queries that the model writes use a second login.",
@@ -113,54 +141,37 @@ resub(r"(Turn\([^\n]*?), (?:agent\.model|None)\)", r"\1)", expect=6)   # Turn ha
 
 # ---------------------------------------------------------------- the read tools: fixed reads in place of ask_memory
 sub("The three read tools. They use the read-only login. `read_rows` runs one read-only query and keeps it in\n"
-    "a log, so you can print what a tool read. `my_orders` is one query.",
+    "the log, so you can print what a tool read. `my_orders` is one query.",
     "The four read tools. They use the read-only login. Each one runs a fixed query held in the code. The model\n"
     "picks the tool and fills in the values, from short lists where it can. It writes no query.\n"
-    "`read_rows` runs one read-only query and keeps it in a log, so you can print what a tool read. `my_orders`\n"
+    "`read_rows` runs one read-only query and keeps it in the log, so you can print what a tool read. `my_orders`\n"
     "is one query.")
-replace_cells("`ask_memory` lets the model write its own read-only query.", "def ask_memory(turn, question: str)", [
+start = cells.index(find("### The model writes a read query"))
+end = cells.index(find("def ask_memory(turn, question: str)"))
+ASK_CELLS = cells[start + 1:end - 1]     # SCHEMA to run_model_query: they go to the approval lesson
+ASK_CELLS.insert(0, new_cell("markdown", "The model gets the schema of the graph: the labels, the edges and their properties.",
+                             cells[start]))
+cells[start:end + 1] = [new_cell(k, t, cells[start]) for k, t in [
     ("markdown",
+     "### The fixed reads\n\n"
      "The fixed queries for facts. The filter on `current` is in the query, so no read can leave it out:\n"
      "`when` = \"now\" reads only the facts true now, and \"history\" adds the ended ones, with their end dates.\n"
      "`PEOPLE` finds who the read is about: the customer (\"me\"), \"everyone\", a first name, or a role such as \"sister\"."),
-    ("code", '''Fact = Literal["size", "style", "family"]  # what a fixed read can ask about
-When = Literal["now", "history"]  # now: only the facts true now. history: the ended ones too, with dates
-Gifts = Literal["all", "returned", "not returned"]
-
-PEOPLE = """MATCH (me:Person {me:true})
-    OPTIONAL MATCH (me)-[f:FAMILY {current:true}]->(k:Person)
-    WITH me, collect(CASE WHEN $person IN ['everyone', k.name, f.role] THEN k END) AS kin
-    UNWIND CASE WHEN $person IN ['me', 'everyone', me.name] THEN kin + [me] ELSE kin END AS p
-    """
-READ_FACTS = {
-    "size": PEOPLE + """MATCH (p)-[r:WEARS_SIZE]->(z:Size) WHERE r.current = true OR $when = 'history'
-    RETURN p.name AS person, z.name AS value, r.current AS now, r.since AS since_at, r.until AS until_at,
-           r.quote AS quote ORDER BY person, now DESC, since_at DESC""",
-    "style": """MATCH (p:Person {me:true})-[r:LIKES]->(s:Style) WHERE r.current = true OR $when = 'history'
-    RETURN p.name AS person, s.name AS value, r.current AS now, r.since AS since_at, r.until AS until_at,
-           r.quote AS quote ORDER BY now DESC, since_at DESC""",
-    "family": """MATCH (me:Person {me:true})-[r:FAMILY]->(p:Person)
-    WHERE $person IN ['me', 'everyone', me.name, p.name, r.role] AND (r.current = true OR $when = 'history')
-    RETURN p.name AS person, r.role AS value, r.current AS now, r.since AS since_at, r.until AS until_at,
-           r.quote AS quote ORDER BY person, now DESC, since_at DESC"""}'''),
-    ("markdown",
-     "`read_facts` runs the queries above with the values the model gave. `memory.who` turns \"my sister\" into\n"
-     "\"sister\" and \"chloe\" into \"Chloe\". `memory.facts_text` writes each row as one short line: now or before,\n"
-     "the dates, and the customer's words. `my_gifts` runs one more fixed query, held in `steps/memory.py`."),
-    ("code", '''def my_gifts(turn, which: Gifts) -> str:
-    """The gifts the customer bought: the item, who it was for, returned or not, and that person's
-    size now. which: "returned", "not returned", or "all"."""
-    return memory.do_my_gifts(turn.reader, which)
-
-
-def read_facts(turn, person: str, fact: Fact, when: When) -> str:
-    """Read saved facts. person: the name or role the customer asked about, as they said it ("Jessica",
-    "sister"), even if it is not a known person; "me" for the customer; "everyone" only for all their people.
-    fact: size, style (the customer's own) or family. when: "now" for the facts true now,
-    "history" for the ended ones too, with dates. Says so when nothing is saved."""
-    rows = memory.fixed_read(turn.reader, READ_FACTS[fact], {"person": memory.who(person), "when": when})
-    return memory.facts_text(person, fact, when, rows)'''),
-])
+    ("code", seg("memory", "Fact", "When", "Gifts", "PEOPLE", "READ_FACTS")),
+    ("markdown", "`fixed_read` runs one of them with the read-only login. The values go in as parameters, never into\n"
+                 "the query text. The log keeps the values too."),
+    ("code", seg("memory", "fixed_read")),
+    ("markdown", "`who` turns \"my sister\" into \"sister\", \"mom\" into \"parent\" and \"chloe\" into \"Chloe\", the way the\n"
+                 "query matches a person."),
+    ("code", seg("memory", "ROLE_WORDS", "who")),
+    ("markdown", "`facts_text` writes each row as one short line for the model: now or before, the dates, and the\n"
+                 "customer's words."),
+    ("code", seg("memory", "SAID", "day", "facts_text")),
+    ("markdown", "One more fixed query: the gifts she bought, who each was for, returned or not, and that person's size now."),
+    ("code", seg("memory", "GIFTS", "do_my_gifts")),
+    ("markdown", "The two fixed read tools. The model picks the values; the code runs the query."),
+    ("code", seg("agent_local", "my_gifts", "read_facts")),
+]]
 sub("All eight tools, as the model can call them.", "All nine tools, as the model can call them.")
 sub("READ_TOOLS = [my_orders, swap_options, ask_memory]", "READ_TOOLS = [my_orders, swap_options, my_gifts, read_facts]")
 sub("`spec` is what the model reads about a tool: the name, the text, and the allowed values.",
@@ -168,20 +179,26 @@ sub("`spec` is what the model reads about a tool: the name, the text, and the al
     "lists too: `read_facts` takes a kind of fact and a time from a list.")
 sub("for tool in (save_size, like_style):", "for tool in (save_size, like_style, read_facts):")
 
-# ---------------------------------------------------------------- the chat printer: a local model has no spend limit
-sub('''        if str(error).startswith("hard stop"):  # the spend limit in steps/budget.py: a second run stops the same way
-            print(f"The model was not called. The spend limit is reached ({error}).\\n"
-                  "To go on, raise LIMIT_USD in steps/budget.py or delete the ledger file.")
-        else:
-            print(f"The model did not answer ({type(error).__name__}). Run the cell again.")''',
-    '''        print(f"The model did not answer ({type(error).__name__}). Run the cell again.")''')
+# ---------------------------------------------------------------- the model client and the chat printer: a local model is free
+replace_cells("The model client. Each call goes through a hard dollar stop", "class MoneyStop:", [
+    ("markdown", "The model client: the model on this machine. It is free, so a call needs no spend limit. With no model\n"
+                 "running, a recorded reply plays (`steps/replay.py`)."),
+    ("code", '''def model_client():
+    """The model client: the model on this machine. With no model running, a recorded reply plays."""
+    if llm.no_model():
+        return replay.scripted_model()
+    return OpenAI(timeout=600, max_retries=2)     # the local server from the setup cell; a turn can take 100 s'''),
+])
+sub('''    except budget.SpendLimit as error:     # the dollar stop: a second run stops the same way
+        print(f"The model was not called. The spend limit is reached ({error}).\\n"
+              "To go on, raise LIMIT_USD in steps/budget.py or delete the ledger file.")
+''', "")
 
 # ---------------------------------------------------------------- lessons: tools named, tokens and seconds in place of dollars
 sub("- `SPENT_BEFORE`: the ledger total now.\n", "")
-sub('''import budget                        # the hard dollar stop and its ledger
-
-SPENT_BEFORE = budget.spent()        # the ledger total when the lessons start
-''', "")
+sub("SPENT_BEFORE = budget.spent()        # the ledger total when the lessons start\n", "")
+sub("Emma's agent on a copy, an index made once, the ledger total now, and the catalog",
+    "Emma's agent on a copy, an index made once, and the catalog")
 sub('''same meaning get close numbers. This cell sets up that call, with the same dollar stop as the chat model. The
 ledger charges it at the chat price ceiling in `budget.py`, so a cost line says "at most". A vector index''',
     '''same meaning get close numbers. This cell sets up that call, to an embedding model on this machine: set
@@ -221,26 +238,32 @@ sub('"ask_memory with the question as it is")', '"read_facts everyone size now")
 # ---------------------------------------------------------------- the approval lesson: the special case
 sub("| | A person approves a query the model wrote | Who checks a query before it runs? | to write the query | |",
     "| | A person approves a query the model wrote | Who checks a query for a question no tool covers? | to write the query | |")
-sub('''Emma asks a question no fixed tool covers, so her agent writes its own read query.
+put(find("### A person approves a query the model wrote"), """### A person approves a query the model wrote
 
-`ask_memory` lets the model write a read query. `memory.run_model_query` sits between the model and the
-database: it checks the text of the query, then runs it with the read-only login. The check asks that:''',
-    '''Emma asks a question no fixed read was written for: who in her family wears the same size as she does.
+Emma asks a question no fixed read was written for: who in her family wears the same size as she does.
 Every read so far ran a fixed query from the code. For a question outside them, the model can write its own
-read query, and a person approves it before it runs.
+read query. The code checks it, and a person approves it, before it runs.
 
-`memory.write_query` asks the model for one read-only query. `memory.run_model_query` sits between the model
-and the database: it checks the text of the query, then runs it with the read-only login. The check asks that:''')
-sub('''A person can approve the query too, before it runs: set `ASK = True`. With no model key, a fixed query stands
-in for the model's.''', '''Set `ASK = True` to approve each query by hand. With no model running, a fixed query stands in for the model's.''')
+The cells below build that path: the schema and the prompt the model gets, `write_query`, the check
+(`missing_current` and its three rules), and `run_model_query`, which runs a query that passed, with the
+read-only login. The last cell asks the question.
+
+The person's answer is `answer` in the last cell: `"y"` runs the query, `"n"` stops it. Set it to `None` to be
+asked with a prompt. With no model running, a fixed query stands in for the model's.
+
+In the output of the last cell, look for the query, the check's rules and its verdict, the person's answer,
+then the rows.""")
+at = cells.index(find('answer = "y"       # the person\'s answer'))
+cells[at:at] = ASK_CELLS + [new_cell("markdown", "Emma's question: the model writes the query, the check and a person look at it, then it runs.",
+                                     cells[at])]
 sub('''question = "What size does my sister wear now?"
 cypher = ("MATCH (:Person {me:true})-[:FAMILY {current:true, role:'sister'}]->(p:Person)"
           "-[:WEARS_SIZE {current:true}]->(z:Size) RETURN p.name AS person, z.name AS size")''',
     '''question = "Who in my family wears the same size as me?"
 cypher = ("MATCH (me:Person {me:true})-[:WEARS_SIZE {current:true}]->(z:Size)<-[:WEARS_SIZE {current:true}]-(p:Person), "
           "(me)-[:FAMILY {current:true}]->(p) RETURN p.name AS person, z.name AS size")''')
-sub('''**Use it when** the model writes a query for a question outside the fixed tools: a person checks it before it
-runs. It costs a person's time per query.''',
+sub('''**Use it when** the model writes a query for a question outside the fixed tools: the check and a person look
+at it before it runs. It costs a person's time per query.''',
     '''**Use it when** a question falls outside the fixed reads: the check and a person look at the model's query
 before it runs. It costs one more model call and a person's time per query. For a question that comes back
 often, add a fixed read.''')

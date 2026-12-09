@@ -70,7 +70,7 @@ for tool in ("my_orders()", "swap_options(item)", "my_gifts(which)", "read_facts
 seen = cell("for field, rule in spec(tool)")
 assert "fact : ['size', 'style', 'family']" in seen and "when : ['now', 'history']" in seen, seen
 assert not [c for c in core if re.search(r"write_query\(|run_model_query\(", c.source)], "parts 1-3: the model writes no query"
-lesson = cell("ASK = False")
+lesson = cell('answer = "y"')
 assert "check: passed" in lesson and re.search(r"Chloe\s+M", lesson), lesson
 
 # the fixed queries typed in the cells are the ones the repo runs
@@ -92,8 +92,21 @@ for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_si
         assert line.strip() in repo_lines or line.strip().startswith(NOTEBOOK_ONLY), f"not in the repo: {line!r}"
 assert "read_facts" in next(c.source for c in code if 'PROMPT = """' in c.source), "the prompt names the fixed reads"
 
+# the agent runs the code in the cells: each step, the fixed reads too, is the same text as in steps/; the cells
+# call no other repo code than the approved plumbing. The query the model writes is only the approval lesson's.
+FIXED_READS = "Fact When Gifts PEOPLE READ_FACTS fixed_read ROLE_WORDS who SAID day facts_text GIFTS do_my_gifts".split()
+LOCAL_STEPS = {"memory": [n for n in notebook_checks.STEPS["memory"] if n != "do_ask_memory"] + FIXED_READS,
+               "agent": [n for n in notebook_checks.STEPS["agent"] if n not in ("ask_memory", "PROMPT", "Turn", "READ_TOOLS",
+                                                                             "run_turn", "Agent")],
+               "agent_local": ["PROMPT", "Turn", "my_gifts", "read_facts", "READ_TOOLS", "run_turn", "Agent"],
+               "llm": []}
+notebook_checks.check_same_text(nb, ROOT / "steps", steps=LOCAL_STEPS)
+notebook_checks.check_repo_calls(nb)
+approval = next(i for i, c in enumerate(nb.cells) if c.source.startswith("### A person approves a query the model wrote"))
+assert all(i > approval for i, c in enumerate(nb.cells) if c.cell_type == "code" and "def write_query(" in c.source)
+
 # the chats ran through the real tools: chat 3 read Chloe's size now
-read = cell("for query, rows in memory.reads():")
+read = cell("for query, rows in reads():")
 assert re.search(r"Denim Jacket\s+S\s+Chloe\s+M", read), read
 
 # the words on screen: no "walk", no dashes, no failure outside the guard cells, no traceback
@@ -109,7 +122,8 @@ setup = code[0].source
 assert 'os.getenv("LOCAL_MODEL", "qwen3.5:9b")' in setup and "localhost:11434" in setup, setup
 assert "llm.NAME =" not in typed, "llm.py keeps a tag such as qwen3.5:9b whole"
 assert [c for c in nb.cells if "ollama" in c.source.lower()] == [code[0]], "the tool to install is named in the setup cell only"
-assert not re.search(r"\$\d|\$\{|at most \$|dollar|price ceiling|budget\.", typed + everything), "no dollar lines"
+# (fixed_read prints its query values as "$person = 'me'": a Cypher parameter, not a price)
+assert not re.search(r"\$\d|\$\{(?!k\})|at most \$|dollar|price ceiling|budget\.", typed + everything), "no dollar lines"
 assert not re.search(r"ornith", typed, re.I)
 COST = "### What a run costs"
 at = next(i for i, c in enumerate(nb.cells) if c.source.startswith(COST))

@@ -1,17 +1,11 @@
 """Display code for the notebook: the picture of a customer's memory.
 Nothing here writes to a graph or changes what the agent does."""
 import datetime as dt
-import logging
 import math
 import re
-import sys
 
 import matplotlib.pyplot as plt
 import networkx as nx
-
-if "ipykernel" in sys.modules:  # an alarm from the write after a turn is kept in memory.ALARM_LOG; no red log text on a shared screen
-    logging.getLogger("memory").addHandler(logging.NullHandler())
-    logging.getLogger("memory").propagate = False
 
 
 def dates(text):

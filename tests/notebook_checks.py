@@ -82,3 +82,117 @@ def check_graphs(nb, before, after):
     assert not (set(after) & (listed - DEMO_GRAPHS)), f"left behind: {sorted(set(after) & (listed - DEMO_GRAPHS))}"
     assert set(after) - set(before) <= DEMO_GRAPHS, f"left behind: {sorted(set(after) - set(before) - DEMO_GRAPHS)}"
     assert DEMO_GRAPHS <= set(after), sorted(after)
+
+
+# ---------------------------------------------------------------- the agent's steps are in the cells
+# Liz, 2026-12-09: "show as much as possible to the user how to actually do it" and "No helper calls that hide the
+# steps." The agent the notebook builds calls only code defined in its cells. steps/memory.py and steps/agent.py
+# keep the same code for stage.py, the scripts and the tests; these names must be the same text in both places.
+STEPS = {
+    "memory": """STAGE stage QUERY_LOG ASK_LOG PROMOTE_LOG ALARM_LOG clear_logs reads as_text norm said_in WORDS NAME
+                 check_write known staged_family find_items check_and_stage RETURN_DAYS SCHEMA CYPHER_PROMPT write_query
+                 FACT_EDGES MEMORY_LABELS MEMORY_EDGES PRIVATE REL BARE INNER NODE CLAUSE_END strip_strings
+                 edges_have_a_type passed_on memory_labels_only aliases returns_both filters_current edges_in_schema
+                 QUERY_RULES missing_current plain run_model_query do_ask_memory log ALLOWED recheck recheck_gift slot same
+                 PERSON WRITE_SIZE WRITE_FAMILY WRITE_LIKE WRITE_FORGET WRITE_GIFT WRITE STATUSES PromoteAlarm mark write
+                 staged_candidates verdicts promote chat_texts write_after_turn memory_note SAVE_MESSAGE READ_CHAT
+                 save_message read_chat PROFILE profile_text""".split(),
+    "agent": """PROMPT Turn stage_checked save_size save_family like_style forget_style mark_gift read_rows MY_ORDERS
+                my_orders GIFT_SIZE STOCK_IN_SIZE swap_options ask_memory WRITE_TOOLS READ_TOOLS arguments spec call_tool
+                run_turn Agent""".split(),
+    "llm": ["MoneyStop"],
+}
+# a name a cell defines that steps/ also defines, on purpose not the same text, and why
+NOT_THE_SAME = {
+    "model_client": "the notebook's client: the model API with the dollar stop, or the no-key replay (llm.py also "
+                    "serves a local model)",
+    "chat": "the notebook's chat prints each step of the turn; agent.py's returns the reply, for the scripts",
+}
+
+
+def definitions(source):
+    """{name: [text, ...]} for each top-level def, class and assignment in the source."""
+    found = {}
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)):
+            names, start = [node.name], min([node.lineno] + [d.lineno for d in node.decorator_list])
+        elif isinstance(node, ast.Assign):
+            names, start = [t.id for t in node.targets if isinstance(t, ast.Name)], node.lineno
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            names, start = [node.target.id], node.lineno
+        else:
+            continue
+        text = "\n".join(source.splitlines()[start - 1:node.end_lineno])
+        for name in names:
+            found.setdefault(name, []).append(text)
+    return found
+
+
+def check_same_text(nb, steps_dir, steps=STEPS, not_the_same=NOT_THE_SAME):
+    """Each step of the agent is defined in exactly one code cell, as the same text as in steps/; any other name a
+    cell shares with those modules is the same text too, or is listed in not_the_same with a reason."""
+    cells = {}
+    for i, c in enumerate(nb.cells):
+        if c.cell_type == "code":
+            for name, texts in definitions(c.source).items():
+                cells.setdefault(name, []).extend((i, t) for t in texts)
+    repo = {}
+    for module, names in steps.items():
+        for name, texts in definitions((steps_dir / f"{module}.py").read_text()).items():
+            repo.setdefault(name, set()).add(texts[-1])
+        for name in names:
+            assert len(cells.get(name, [])) == 1, f"one code cell defines {name} ({module}.py): {cells.get(name)}"
+    for name, found in cells.items():
+        if name in repo and name not in not_the_same:
+            for i, text in found:
+                assert text in repo[name], f"cell {i}: {name} is not the same text as in steps/"
+
+
+# The repo code a cell may call: plumbing that is not a step of the agent, each with why it stays in steps/.
+REPO_MODULES = ("store", "store_data", "memory", "llm", "budget", "show", "replay", "agent", "agent_local",
+                "agent_live", "stage", "0_naive", "5_multi_agent", "6_evals", "7_behavior_evals")
+APPROVED = {
+    "store.customer_params": "the demo data: the load parameters of one customer",
+    "store.store_json": "the demo data: the store's file",
+    "store_data.customer": "the demo data: Emma and Bob",
+    "store.now_ms": "a time helper: the time now, in epoch milliseconds",
+    "store.DAY_MS": "a time helper: one day, in milliseconds",
+    "show.draw": "display code: the picture of a customer's memory",
+    "llm.NAME": "a model setting: the model's name, from .env",
+    "llm.no_model": "a model setting: whether a model can be called",
+    "replay.scripted_model": "the no-key replay: with no model key, recorded replies play",
+    "budget.check": "the ledger of the dollar stop: stop before a call past the limit",
+    "budget.charge": "the ledger of the dollar stop: add the cost of a call",
+    "budget.spent": "the ledger of the dollar stop: the total so far",
+    "budget.SpendLimit": "the ledger of the dollar stop: the error it raises",
+    "budget.LIMIT_USD": "the ledger of the dollar stop: the limit",
+    "budget.IN_PER_M": "the ledger of the dollar stop: the price of input tokens",
+    "budget.OUT_PER_M": "the ledger of the dollar stop: the price of output tokens",
+}
+
+
+def repo_calls(nb):
+    """[(cell index, 'module.name'), ...]: each name a code cell uses from a repo module."""
+    modules, used = {}, []
+    trees = [(i, ast.parse(c.source)) for i, c in enumerate(nb.cells) if c.cell_type == "code"]
+    for i, tree in trees:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for a in node.names:
+                    if a.name in REPO_MODULES:
+                        modules[a.asname or a.name] = a.name
+            elif isinstance(node, ast.ImportFrom) and node.module in REPO_MODULES:
+                used += [(i, f"{node.module}.{a.name}") for a in node.names]
+            elif isinstance(node, ast.Call) and getattr(node.func, "id", "") in ("__import__", "import_module"):
+                used.append((i, f"{ast.unparse(node)}"))
+    for i, tree in trees:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in modules:
+                used.append((i, f"{modules[node.value.id]}.{node.attr}"))
+    return used
+
+
+def check_repo_calls(nb, approved=APPROVED):
+    """No code cell calls repo code that is not on the approved list."""
+    bad = [(i, call) for i, call in repo_calls(nb) if call not in approved]
+    assert not bad, "a cell uses repo code that is not approved (cell index, call): " + repr(bad)

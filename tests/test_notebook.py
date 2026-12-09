@@ -66,7 +66,7 @@ def squash(s):
 # The code is in the cells, as in the reference notebooks: the queries, the tools, the agent loop, and the code
 # that prints the rows and the steps of a chat (Liz, 2026-12-09: "show as much as possible to the user how to
 # actually do it"). Only the picture (draw) is in steps/show.py. No printouts of repo files.
-BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", "missing_current(", ".stage(",
+BANNED_IN_CELLS = ("bring_back_create_bug", "undo_create_bug", ".stage(",
                    "promote_now(", "behavior(", "src(", "import nb", "from nb", "recover(")
 for c in nb.cells:
     if c.cell_type == "code":
@@ -153,6 +153,11 @@ for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_si
     assert len(built) == 1, f"one cell builds {marker!r}"
     for line in built[0].splitlines():
         assert line.strip() in repo_lines or line.strip().startswith(NOTEBOOK_ONLY), f"not in the repo: {line!r}"
+# the agent runs the code in the cells: each step it calls is defined in a cell, as the same text as in the repo
+# (steps/memory.py keeps its copy for stage.py, the scripts and the tests). Liz, 2026-12-09: "there are some
+# functions that you still like some process steps you hide everything under the helper function."
+notebook_checks.check_same_text(nb, ROOT / "steps")
+notebook_checks.check_repo_calls(nb)
 loop = next(c.source for c in code if "def run_turn(" in c.source)
 for step in ("# 1. BEFORE the message: read memory", "# 2. the model works, one tool call at a time",
              "# 3. AFTER the turn: write the staged facts"):
@@ -170,8 +175,9 @@ assert "quote = 'I wear a medium'" in turn1 and "Noah (friend)" in squash(turn1.
 # the two queries of a write are in the cells, and they are the queries the repo runs
 flat = lambda q: " ".join(q.split())
 by_hand = "\n".join(c.source for c in code)
-assert flat(memory.STAGE) in flat(by_hand) and flat(memory.WRITE["like"]) in flat(by_hand), "the stage and write queries"
-assert flat(memory.WRITE["size"]) in flat(markdown), "the size update query shown after chat 2"
+assert all(f"WRITE_{kind.upper()} = " in by_hand for kind in memory.WRITE), "each write query is a cell (same text: above)"
+assert flat(memory.STAGE) in flat(by_hand), "the stage query"
+assert "print(WRITE_SIZE)" in by_hand, "the size update query shown after chat 2"
 assert any("image/png" in o.get("data", {}) for c in code if "how-it-fits.png" in c.source for o in c.outputs), "the picture of the parts"
 assert "Messages in chat 3 before this one: 0" in cell('chat(agent, "chat-3"'), "chat 3 starts empty"
 
@@ -215,7 +221,7 @@ assert "agent = Agent(customer_id=1)" in next(c.source for c in code if 'chat(ag
 before3 = squash(turn3.split("CUSTOMER")[0])
 assert "Chloe (sister)" in before3 and "own size: M" in before3, turn3
 assert "a scripted model called the swap tool" in turn3 and "nothing to write" in turn3, turn3
-read = cell("for query, rows in memory.reads():")
+read = cell("for query, rows in reads():")
 assert read.count("\nMATCH") + read.startswith("MATCH") == 2 and "WEARS_SIZE {current:true}" in read and "IN_STOCK" in read, read
 assert re.search(r"Denim Jacket\s+S\s+Chloe\s+M\s+[A-Z][a-z]{2} \d\d", read), read  # the gift, Chloe's current size
 
@@ -247,8 +253,12 @@ SHOWS_FAILURE = r"\brejected\b|\brefused\b|\bFAIL\b|\bALARM\b|not saved:"
 for must_fail in ("  rejected   family Chloe friend: the quote does not say 'friend'", "// refused: no current filter",
                   "FAIL  No duplicate current edges", "ALARM: 1 candidate", "not saved: 'L' is not"):
     assert re.search(SHOWS_FAILURE, must_fail), must_fail
-# cells tagged "guard" show a check doing its job (a card number kept out, another customer's graph refused).
-# Whether they stay is Liz's pick, asked 2026-12-08; until then they are the only exception.
+# cells tagged "guard" show a check doing its job (a card number kept out, another customer's graph refused, and
+# one fact with a quote she never said, refused by the write after the turn: Liz, 2026-12-09, "2" to "allow one
+# refused fact in the trust lesson"). They are the only exception.
+guards = [c for c in code if "guard" in c.metadata.get("tags", [])]
+check = next(text(c) for c in guards if 'stage(check_copy, "like", "me", "formal"' in c.source)
+assert re.search(r"^rejected \| like formal \| the quote", check, re.M) and "the memory note for the next turn: Not kept from your last turn: like me formal" in check, check
 ran = "\n".join(out[i] for i, c in enumerate(code) if "guard" not in c.metadata.get("tags", []))
 assert not re.findall(SHOWS_FAILURE, ran), re.findall(SHOWS_FAILURE, ran)
 

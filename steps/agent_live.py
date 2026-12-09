@@ -109,7 +109,7 @@ def rest(a):
     assert rows == [["S", False], ["M", True]], rows
     quote, thread = graph().ro_query("""MATCH (:Person {name:'Chloe'})-[r:WEARS_SIZE {current:true}]->()
                                         RETURN r.quote, r.thread""").result_set[0]
-    assert thread == "chat-2" and M._norm(quote) in M._norm(CHAT2), (quote, thread)
+    assert thread == "chat-2" and M.norm(quote) in M.norm(CHAT2), (quote, thread)
     reply = say(a, "chat-3", SWAP)
     reads = [q for q, _ in M.QUERY_LOG]
     assert any("WEARS_SIZE" in q for q in reads) and any("IN_STOCK" in q for q in reads), \

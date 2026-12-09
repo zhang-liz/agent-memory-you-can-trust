@@ -1,7 +1,7 @@
 """The model client. One setting picks the model (MODEL in .env); any OpenAI-compatible endpoint with
 tool calling works.
 
-client() returns an object with the model SDK's own call, client.chat.completions.create(...), and
+model_client() (also named client) returns an object with the model SDK's own call, client.chat.completions.create(...), and
 a hard dollar stop on each call (steps/budget.py). With no key (or NB_NO_MODEL=1) it returns a
 scripted stand-in with the same call (steps/replay.py), so the notebook and the tests need no key.
 
@@ -46,31 +46,28 @@ def no_model():
             or (local() and not _local_has_model()))
 
 
-class _Completions:
-    def __init__(self, real, free=False):
-        self._real, self._free = real, free
+class MoneyStop:
+    """The model's one call, with a hard dollar stop around it (steps/budget.py keeps the ledger)."""
+
+    def __init__(self, real):
+        self.real = real
 
     def create(self, **kw):
-        if self._free:                      # a local model: no money is spent, so no stop and no charge
-            return self._real.create(**kw)
         budget.check()                      # the stop: no call once the limit is reached
-        out = self._real.create(**kw)
+        out = self.real.create(**kw)
         budget.charge(out.usage.prompt_tokens, out.usage.completion_tokens)
         return out
 
 
-class Client:
-    """The SDK client, with the dollar stop around its one call (none for a local model)."""
-
-    def __init__(self):
-        from openai import OpenAI
-        timeout = 600 if local() else 90    # a local turn can take 100 s or more
-        self.chat = SimpleNamespace(completions=_Completions(OpenAI(timeout=timeout, max_retries=2).chat.completions,
-                                                             free=local()))
-
-
-def client():
+def model_client():
+    """The model client: client.chat.completions.create(...), with the dollar stop. A local model is free,
+    so it gets no stop, and a longer timeout. With no model, the scripted stand-in (steps/replay.py)."""
     if no_model():
         from replay import scripted_model
         return scripted_model()
-    return Client()
+    from openai import OpenAI
+    calls = OpenAI(timeout=600 if local() else 90, max_retries=2).chat.completions   # a local turn can take 100 s
+    return SimpleNamespace(chat=SimpleNamespace(completions=calls if local() else MoneyStop(calls)))
+
+
+client = model_client  # the name the scripts use

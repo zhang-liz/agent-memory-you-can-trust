@@ -13,10 +13,11 @@ from dataclasses import dataclass
 from falkordb import FalkorDB
 
 import llm
-import memory
 from agent import (WRITE_TOOLS, call_tool, chat, chat_history, forget_style, like_style, mark_gift,  # noqa: F401
                    my_orders, save_family, save_size, spec, swap_options)
-from memory import READ_FACTS, Fact, Gifts, When, profile_text, read_chat, save_message
+from llm import model_client
+from memory import (READ_FACTS, Fact, Gifts, When, clear_logs, do_my_gifts, facts_text, fixed_read, memory_note,
+                    profile_text, read_chat, save_message, who, write_after_turn)
 from store import ADMIN, HOST, PORT, READER
 
 PROMPT = """You are the store's shopping assistant for one signed-in customer.
@@ -53,7 +54,7 @@ class Turn:
 def my_gifts(turn, which: Gifts) -> str:
     """The gifts the customer bought: the item, who it was for, returned or not, and that person's
     size now. which: "returned", "not returned", or "all"."""
-    return memory.do_my_gifts(turn.reader, which)
+    return do_my_gifts(turn.reader, which)
 
 
 def read_facts(turn, person: str, fact: Fact, when: When) -> str:
@@ -61,8 +62,8 @@ def read_facts(turn, person: str, fact: Fact, when: When) -> str:
     "sister"), even if it is not a known person; "me" for the customer; "everyone" only for all their people.
     fact: size, style (the customer's own) or family. when: "now" for the facts true now,
     "history" for the ended ones too, with dates. Says so when nothing is saved."""
-    rows = memory.fixed_read(turn.reader, READ_FACTS[fact], {"person": memory.who(person), "when": when})
-    return memory.facts_text(person, fact, when, rows)
+    rows = fixed_read(turn.reader, READ_FACTS[fact], {"person": who(person), "when": when})
+    return facts_text(person, fact, when, rows)
 
 
 READ_TOOLS = [my_orders, swap_options, my_gifts, read_facts]
@@ -71,11 +72,11 @@ READ_TOOLS = [my_orders, swap_options, my_gifts, read_facts]
 # ---------------------------------------------------------------- the agent: one loop (as in agent.py)
 def run_turn(agent, chat_id, message):
     """One customer message. Yields each step as (name, data), so the caller can print it."""
-    memory.clear_logs()
+    clear_logs()
     profile = profile_text(agent.reader)                           # 1. BEFORE the message: read memory
     yield "read memory", profile
-    note = memory.memory_note(agent.graph, chat_id)                # facts refused in the last turn, if any
-    system = PROMPT + "\n" + profile + (f"\nMemory note: {note}" if note else "")
+    note = memory_note(agent.graph, chat_id)                       # facts not kept from the last turn, if any
+    system = agent.prompt + "\n" + profile + (f"\nMemory note: {note}" if note else "")
     messages = [{"role": "system", "content": system}, *read_chat(agent.graph, chat_id),
                 {"role": "user", "content": message}]
     turn = Turn(agent.graph, agent.reader, chat_id, message)
@@ -94,18 +95,19 @@ def run_turn(agent, chat_id, message):
     save_message(agent.graph, chat_id, "user", message)            # saved with the reply: a failed turn saves nothing
     save_message(agent.graph, chat_id, "assistant", reply.content or "")
     yield "reply", reply.content or ""
-    yield "write memory", memory.write_after_turn(agent.graph, chat_id)   # 3. AFTER the turn: write the staged facts
+    yield "write memory", write_after_turn(agent.graph, chat_id)   # 3. AFTER the turn: write the staged facts
 
 
 class Agent:
     """The assistant for one customer. The login gives the customer id. The model never sees it."""
 
-    def __init__(self, customer_id, model=None, tools=None):
+    def __init__(self, customer_id, model=None, tools=None, prompt=None):
         name = f"user_c{int(customer_id)}"                                         # the customer's graph
         self.graph = FalkorDB(host=HOST, port=PORT, **ADMIN).select_graph(name)      # the app's login
         self.reader = FalkorDB(host=HOST, port=PORT, **READER).select_graph(name)    # the same graph, read-only login
-        self.model = model or llm.client()
+        self.model = model or model_client()
         self.tools = tools or WRITE_TOOLS + READ_TOOLS
+        self.prompt = prompt or PROMPT                                             # the rules: PROMPT, or a newer version
 
     def turn(self, chat_id, message):
         return run_turn(self, chat_id, message)

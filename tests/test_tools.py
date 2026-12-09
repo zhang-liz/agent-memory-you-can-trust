@@ -492,8 +492,8 @@ try:
                                   "  same fact again          size Noah L",
                                   '  ended (kept as history)  forget me outdoor  "forget outdoor"']
     # T17 message content can be a list of blocks
-    assert M._text([{"type": "text", "text": "Chloe is a medium now"}]) == "Chloe is a medium now"
-    assert M._norm([{"type": "text", "text": "Chloe, M!"}]) == "chloe m" and M._text("x") == "x"
+    assert M.as_text([{"type": "text", "text": "Chloe is a medium now"}]) == "Chloe is a medium now"
+    assert M.norm([{"type": "text", "text": "Chloe, M!"}]) == "chloe m" and M.as_text("x") == "x"
     # T24 the framework does not come back
     word = re.compile("|".join(["lang" + x for x in ("chain", "graph", "smith")]), re.I)
     files = [ROOT / n for n in ("pyproject.toml", "uv.lock", "verify.py", "stage.py")]

@@ -47,7 +47,7 @@ Question: What did I buy for my partner?
 Cypher: MATCH (me:Person {{me:true}})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)-[:FOR]->(p:Person), (me)-[:FAMILY {{current:true, role:'partner'}}]->(p) RETURN p.name AS person, i.name AS item, o.at AS ordered_at
 Question: {question}""")
 QUERY_LOG: list[tuple[str, list]] = []  # (cypher, rows) for every read, for the stage runner
-ASK_LOG: list[tuple[str, list]] = []  # the same, only for Cypher the model wrote (ask_memory)
+ASK_LOG: list[tuple[str, list]] = []  # the same, only for Cypher the model wrote
 PROMOTE_LOG: list[tuple[dict, str, str]] = []  # (candidate, status, outcome or reason), for the stage runner
 ALARM_LOG: list[str] = []  # alarms the after-turn hook caught, for the stage runner
 log = logging.getLogger("memory")
@@ -65,13 +65,14 @@ NODE = re.compile(r"(?<![\w)\]])\(\s*(\w*)\s*((?:[:|]\s*\w+\s*)*)(\{[^{}]*\})?\s
 CLAUSE_END = r"(?=\b(?:RETURN|WITH|MATCH|OPTIONAL|ORDER|UNWIND|LIMIT|SKIP|UNION|CALL)\b|$)"
 
 
-def _strip(cypher):
+def strip_strings(cypher):
     """Drop comments and string literals, so text inside them cannot pass the check."""
     cypher = re.sub(r"//[^\n]*|/\*.*?\*/", " ", cypher, flags=re.S)
     return re.sub(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"", "''", cypher)
 
 
-def _aliases(cy, var):
+def aliases(cy, var):
+    """The names an edge goes by: its own, and each name a WITH ... AS gives it later."""
     names, new = {var}, {var}
     while new:  # WITH r AS e, then e AS f ...
         new = {a for n in new for a in re.findall(rf"\b{n}\s+AS\s+(\w+)", cy, re.I)} - names
@@ -79,7 +80,7 @@ def _aliases(cy, var):
     return names
 
 
-def _filtered(rest, names):
+def filters_current(rest, names):
     """A WHERE clause (with no OR) that keeps only current edges for one of these names.
     r.current = true, a bare r.current, r.until IS NULL, or an alias: WITH r.current AS cur WHERE cur.
     Not a filter: r.current IN [...], NOT r.current, any comparison but = true."""
@@ -98,7 +99,7 @@ def _filtered(rest, names):
     return False
 
 
-def _returns_both(rest, names):
+def returns_both(rest, names):
     """The last RETURN shows current and until, so the answer can tell now from before."""
     ret = re.findall(r"\bRETURN\b(.*)$", rest, re.S | re.I)
     body = re.split(r"\b(?:ORDER|SKIP|LIMIT)\b", ret[-1] if ret else "", flags=re.I)[0]
@@ -109,9 +110,23 @@ def _returns_both(rest, names):
                         for n in names)
 
 
-def _outside_memory(cy):
-    """None if every node the query reads is a memory node, else why not. The customer's graph also
-    holds staged facts (Candidate) and the stored chat (Chat, Message): unchecked text, not memory."""
+def edges_have_a_type(cy):
+    """Every edge is written in brackets, with a type: an edge with no type, (a)-->(b), could reach the stored chat."""
+    if BARE.search(cy):
+        return "the query reads an edge with no type; name the relationship and filter on current"
+    return None
+
+
+def passed_on(items, labeled):
+    """The names a WITH passes on: WITH * keeps them all, else only the names it lists, and their aliases."""
+    if re.match(r"\s*\*", items):
+        return labeled
+    kept = {v for v in labeled if re.search(rf"(?:^|,)\s*(?:DISTINCT\s+)?{v}\s*(?:,|$)", items, re.I)}
+    return kept | {a for v in labeled for a in re.findall(rf"(?:^|,)\s*(?:DISTINCT\s+)?{v}\s+AS\s+(\w+)", items, re.I)}
+
+
+def memory_labels_only(cy):
+    """Every node has a label from the schema. Never the staged facts or the stored chat, and no procedure call."""
     if PRIVATE.search(cy):
         return "the query reads staged facts or the stored chat; read only the labels in the schema"
     if re.search(r"\bCALL\b", cy, re.I):  # a procedure can read any label, by a name the check cannot see
@@ -125,10 +140,7 @@ def _outside_memory(cy):
             continue
         if after_with:  # a WITH passes on only the names it lists
             items = re.split(r"\b(?:WHERE|MATCH|OPTIONAL|RETURN|ORDER|UNWIND|LIMIT|SKIP)\b", part, maxsplit=1, flags=re.I)[0]
-            if not re.match(r"\s*\*", items):  # WITH * keeps every name; else only the names it passes on
-                kept = {v for v in labeled if re.search(rf"(?:^|,)\s*(?:DISTINCT\s+)?{v}\s*(?:,|$)", items, re.I)}
-                kept |= {a for v in labeled for a in re.findall(rf"(?:^|,)\s*(?:DISTINCT\s+)?{v}\s+AS\s+(\w+)", items, re.I)}
-                labeled = kept
+            labeled = passed_on(items, labeled)
         nodes = [(m, re.findall(r"\w+", m.group(2))) for m in NODE.finditer(part)]
         labeled |= {m.group(1) for m, labels in nodes if labels and m.group(1)}
         for m, labels in nodes:
@@ -140,15 +152,9 @@ def _outside_memory(cy):
     return None
 
 
-def missing_current(cypher):
-    """None if the query may run, else why not. Every edge it reads has a type from the schema, and
-    every fact edge keeps only current edges, or returns current and until. The same filter you could
-    forget in a shared store."""
-    cy = _strip(cypher)
-    if BARE.search(cy):
-        return "the query reads an edge with no type; name the relationship and filter on current"
-    if why := _outside_memory(cy):
-        return why
+def edges_in_schema(cy):
+    """Every edge has a type from the schema, and every fact edge keeps only the current edges, or returns
+    current and until so the answer can tell now from before."""
     for m in REL.finditer(cy):
         inner = INNER.match(m.group(1))
         if not inner:
@@ -163,11 +169,23 @@ def missing_current(cypher):
         if not facts or (props and re.search(r"\bcurrent\s*:\s*true\b", props, re.I)):
             continue
         rest = cy[m.start():]  # a filter comes after its pattern
-        names = _aliases(rest, var) if var else set()
-        if names and (_filtered(rest, names) or _returns_both(rest, names)):
+        names = aliases(rest, var) if var else set()
+        if names and (filters_current(rest, names) or returns_both(rest, names)):
             continue
         return (f"the query reads {'/'.join(sorted(facts))} without the current filter. Match the edge with "
                 "{current:true}, or name it (r) and return r.current and r.until so the answer can tell now from before")
+    return None
+
+
+QUERY_RULES = [edges_have_a_type, memory_labels_only, edges_in_schema]
+
+
+def missing_current(cypher):
+    """None if the query may run, else why not: the first rule in QUERY_RULES that the query breaks."""
+    cy = strip_strings(cypher)
+    for rule in QUERY_RULES:
+        if why := rule(cy):
+            return why
     return None
 
 
@@ -181,7 +199,7 @@ SCHEMA = """Node labels and properties:
 Relationships:
   (:Person {me:true})-[:FAMILY {role, current, since, until, quote}]->(:Person)  (role: sister, brother, cousin, partner, parent, child, friend)
   (:Person)-[:WEARS_SIZE {current, since, until, quote}]->(:Size)
-  (:Person {me:true})-[:LIKES {current, since, until, quote}]->(:Style)
+  (:Person {me:true})-[:LIKES {current, since, until, quote, end_quote}]->(:Style)
   (:Person {me:true})-[:PLACED]->(:Order)-[:CONTAINS]->(:Item)
   (:Item)-[:FOR {quote}]->(:Person)  (the item was a gift for that person)
 current = true means the fact is true now; ended facts have current = false and until set.
@@ -195,18 +213,18 @@ def run_model_query(rg, cypher):
         raise ValueError(why)
     res = rg.ro_query(cypher, timeout=1000)
     cols = [h[1] for h in res.header]
-    rows = [{c: _plain(v) for c, v in zip(cols, r)} for r in res.result_set]
+    rows = [{c: plain(v) for c, v in zip(cols, r)} for r in res.result_set]
     QUERY_LOG.append((cypher.strip(), rows))
     ASK_LOG.append((cypher.strip(), rows))
     return rows
 
 
-def _plain(v):
+def plain(v):
     """A node or edge becomes its properties, so the agent can read it."""
     if hasattr(v, "properties"):
         return dict(v.properties)
     if isinstance(v, list):
-        return [_plain(x) for x in v]
+        return [plain(x) for x in v]
     return v
 
 
@@ -248,7 +266,7 @@ def profile_text(reader):
 
 
 # ---------------------------------------------------------------- checks before a fact is staged
-def _text(content):
+def as_text(content):
     """Message content as text: a string, or a list of content blocks."""
     if isinstance(content, str):
         return content
@@ -256,8 +274,8 @@ def _text(content):
                     if isinstance(b, str) or (isinstance(b, dict) and b.get("type") == "text"))
 
 
-def _norm(text):
-    return " ".join(re.sub(r"[^\w\s]", " ", _text(text).lower()).split())
+def norm(text):
+    return " ".join(re.sub(r"[^\w\s]", " ", as_text(text).lower()).split())
 
 
 NAME = re.compile(r"^[A-Z][a-zA-Z'-]*( [A-Z][a-zA-Z'-]*){0,2}$")  # 1-3 words, letters
@@ -275,14 +293,14 @@ ALLOWED = {"size": set(get_args(Size)), "family": set(get_args(Role)), "like": s
 
 def said_in(quote, text):
     """Whole words only: "mother Ruth" is not in "grandmother Ruth", "son Leo" is not in "godson Leo"."""
-    return f" {_norm(quote)} " in f" {_norm(text)} "
+    return f" {norm(quote)} " in f" {norm(text)} "
 
 
 def check_write(last_message, quote, new_name=None, value=None):
     """The checks that need no memory. None if it may be staged, else the reason."""
-    if not _norm(quote or "") or not said_in(quote, last_message):
+    if not norm(quote or "") or not said_in(quote, last_message):
         return f"the quote {quote!r} is not in the customer's last message"
-    said = _norm(re.sub(r"(?<=\w)['’](?=\w)", "", _text(quote)))  # "Chloe's" and "I'm" are no size S or M
+    said = norm(re.sub(r"(?<=\w)['’](?=\w)", "", as_text(quote)))  # "Chloe's" and "I'm" are no size S or M
     if value is not None and not any(f" {w} " in f" {said} " for w in WORDS[value]):
         return f"the quote {quote!r} does not say {value!r}"
     if new_name is not None and not NAME.match(new_name):
@@ -338,8 +356,7 @@ def check_and_stage(g, last_message, kind, person, value, quote, thread, new_nam
 # the Candidate MATCH, the quote/thread/cand on the new edge, and the candidate's status.
 # Values go in as $parameters: FalkorDB 6.0.4 matched nothing for {name: c.person} in a MATCH (6.2.1 does match).
 PERSON = "MATCH (p:Person) WHERE ($person = 'me' AND p.me = true) OR (p.name = $person AND p.me IS NULL)"
-WRITE = {
-    "size": """MATCH (c:Candidate {id:$cid, status:'staged'})
+WRITE_SIZE = """MATCH (c:Candidate {id:$cid, status:'staged'})
         """ + PERSON + """
         OPTIONAL MATCH (p)-[old:WEARS_SIZE {current:true}]->(z:Size) WHERE z.name <> $value
         SET old.current = false, old.until = $ts
@@ -348,8 +365,8 @@ WRITE = {
         MERGE (p)-[r:WEARS_SIZE {current:true}]->(n)
         ON CREATE SET r.since = $ts, r.src = 'chat', r.quote = $quote, r.thread = $thread, r.cand = $cid
         SET c.status = CASE WHEN r.cand = $cid THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
-        RETURN c.status, ended""",
-    "family": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true}) WHERE me.name <> $person
+        RETURN c.status, ended"""
+WRITE_FAMILY = """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true}) WHERE me.name <> $person
         OPTIONAL MATCH (me)-[old:FAMILY {current:true}]->(:Person {name:$person}) WHERE old.role <> $value
         SET old.current = false, old.until = $ts
         WITH c, me, collect(old.role) AS ended
@@ -357,25 +374,25 @@ WRITE = {
         MERGE (me)-[r:FAMILY {current:true, role:$value}]->(p)
         ON CREATE SET r.since = $ts, r.src = 'chat', r.quote = $quote, r.thread = $thread, r.cand = $cid
         SET c.status = CASE WHEN r.cand = $cid THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
-        RETURN c.status, ended""",
-    "like": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
+        RETURN c.status, ended"""
+WRITE_LIKE = """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
         MERGE (s:Style {name:$value})
         MERGE (me)-[r:LIKES {current:true}]->(s)
         ON CREATE SET r.since = $ts, r.src = 'chat', r.quote = $quote, r.thread = $thread, r.cand = $cid
         SET c.status = CASE WHEN r.cand = $cid THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
-        RETURN c.status, []""",
-    "forget": """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
+        RETURN c.status, []"""
+WRITE_FORGET = """MATCH (c:Candidate {id:$cid, status:'staged'}) MATCH (me:Person {me:true})
         OPTIONAL MATCH (me)-[r:LIKES {current:true}]->(:Style {name:$value})
         SET r.current = false, r.until = $ts, r.end_quote = $quote
         WITH c, count(r) AS n
         SET c.status = CASE WHEN n > 0 THEN 'promoted' ELSE 'noop' END, c.done_at = $ts
-        RETURN c.status, []""",
-    "gift": """MATCH (c:Candidate {id:$cid, status:'staged'})
+        RETURN c.status, []"""
+WRITE_GIFT = """MATCH (c:Candidate {id:$cid, status:'staged'})
         MATCH (i:Item {id:$item}), (p:Person {name:$person}) WHERE p.me IS NULL AND NOT (i)-[:FOR]->()
         CREATE (i)-[:FOR {src:'chat', since:$ts, quote:$quote, thread:$thread, cand:$cid}]->(p)
         SET c.status = 'promoted', c.done_at = $ts
-        RETURN c.status, []""",
-}
+        RETURN c.status, []"""
+WRITE = {"size": WRITE_SIZE, "family": WRITE_FAMILY, "like": WRITE_LIKE, "forget": WRITE_FORGET, "gift": WRITE_GIFT}
 STATUSES = ("promoted", "noop", "superseded", "rejected", "failed", "taken")
 
 
@@ -419,15 +436,19 @@ def recheck(g, c, texts, new_people=()):
         return "rejected", f"{c['person']!r} is the customer's own name; ask who they mean"
     if c["kind"] in ("size", "gift") and c["person"] != "me" and not known(g, c["person"], new_people):
         return "rejected", f"{c['person']!r} is not a known person; save them with save_family first"
-    if c["kind"] == "gift":
-        found = find_items(g, c["value"])
-        if not found:
-            return "rejected", f"no {c['value']!r} in the orders"
-        c["item"], name, now_for = found[0]
-        if now_for == c["person"]:
-            return "noop", f"the {name} is already a gift for {now_for}"
-        if now_for:
-            return "rejected", f"the {name} is already a gift for {now_for}"
+    return recheck_gift(g, c) if c["kind"] == "gift" else None
+
+
+def recheck_gift(g, c):
+    """A gift: the item is in the orders, and it is no gift for another person yet. Keeps the item id in c."""
+    found = find_items(g, c["value"])
+    if not found:
+        return "rejected", f"no {c['value']!r} in the orders"
+    c["item"], name, now_for = found[0]
+    if now_for == c["person"]:
+        return "noop", f"the {name} is already a gift for {now_for}"
+    if now_for:
+        return "rejected", f"the {name} is already a gift for {now_for}"
     return None
 
 
@@ -459,18 +480,17 @@ def write(g, c, ts):
     return "promoted", ("ended (kept as history)" if c["kind"] == "forget" else f"update (ended {', '.join(ended)})" if ended else "add")
 
 
-def promote(g, texts, now=now_ms, only=None, thread=None):
-    """The single writer of facts. No model in it.
-    texts(thread) -> the customer's messages in that chat, to check each quote against.
-    Every candidate is checked first; the latest valid one per fact wins; people are written first.
-    thread: only that chat's candidates (the after-turn hook). None: every staged one (a queue or cron job).
-    Raises PromoteAlarm if a write failed or anything is left staged.
-    Two runs for one customer can't double-write: the write matches only status 'staged' ("taken").
-    In production run one promote per customer at a time (a queue keyed by customer)."""
+def staged_candidates(g, only=None, thread=None):
+    """The staged candidates, oldest first: only these ids, or only this chat's, or all of them."""
     where = [w for w, on in (("c.id IN $only", only), ("c.thread = $thread", thread)) if on]
     q = ("MATCH (c:Candidate {status:'staged'}) " + (f"WHERE {' AND '.join(where)} " if where else "")
          + "RETURN c ORDER BY c.staged_at")
-    cands = [dict(r[0].properties) for r in g.ro_query(q, {"only": list(only or []), "thread": thread}).result_set]
+    return [dict(r[0].properties) for r in g.ro_query(q, {"only": list(only or []), "thread": thread}).result_set]
+
+
+def verdicts(g, cands, texts):
+    """{candidate id: None to write it, or (status, reason)}. People are checked first, so a sister staged in
+    the same chat is known when her size is checked. Then the last valid candidate for each fact wins."""
     verdict = {c["id"]: recheck(g, c, texts(c["thread"])) for c in cands if c["kind"] == "family"}
     new_people = {c["person"] for c in cands if c["kind"] == "family" and verdict[c["id"]] is None}
     verdict |= {c["id"]: recheck(g, c, texts(c["thread"]), new_people) for c in cands if c["kind"] != "family"}
@@ -479,8 +499,17 @@ def promote(g, texts, now=now_ms, only=None, thread=None):
         win = latest.get(slot(c)) if verdict[c["id"]] is None else None
         if win and win["id"] != c["id"]:
             verdict[c["id"]] = ("noop", "same fact again") if same(c, win) else ("superseded", "a later message changed it")
-    n = dict.fromkeys(STATUSES, 0)
-    results = []
+    return verdict
+
+
+def promote(g, texts, now=now_ms, only=None, thread=None):
+    """The single writer of facts. No model in it. texts(thread): the customer's messages in that chat.
+    thread: only that chat's candidates (the after-turn hook). None: every staged one (a queue or cron job).
+    Raises PromoteAlarm if a write failed or anything is left staged. Two runs cannot write one fact twice:
+    the write matches only status 'staged' ("taken"). In production run one promote per customer at a time."""
+    cands = staged_candidates(g, only, thread)
+    verdict = verdicts(g, cands, texts)
+    n, results = dict.fromkeys(STATUSES, 0), []
     for c in sorted(cands, key=lambda c: (c["kind"] != "family", c["staged_at"])):  # people first
         ts = now()
         if verdict[c["id"]]:
@@ -586,11 +615,11 @@ def memory_note(g, chat_id):
 
 def find_items(g, item):
     """Items whose name has every word the customer used ("the denim jacket"), newest first."""
-    words = [w for w in _norm(item).split() if w not in {"the", "my", "a", "an", "i", "bought"}]
+    words = [w for w in norm(item).split() if w not in {"the", "my", "a", "an", "i", "bought"}]
     rows = g.ro_query("""MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)
         OPTIONAL MATCH (i)-[:FOR]->(p:Person)
         RETURN i.id, i.name, p.name ORDER BY o.at DESC""").result_set
-    return [r for r in rows if all(w in _norm(r[1]) for w in words)]
+    return [r for r in rows if all(w in norm(r[1]) for w in words)]
 
 
 # ---------------------------------------------------------------- reads

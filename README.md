@@ -84,14 +84,14 @@ OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=qwen3.5:9b
 
 | File | What it shows |
 |---|---|
-| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then the agent itself in plain Python (the prompt, the tools, the loop). No agent framework. It calls `steps/memory.py` for the checks and the write after a turn |
+| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then the agent itself in plain Python (the prompt, the tools, the checks, the write after a turn, the loop). No agent framework. From `steps/` it uses only the picture, the demo data, the model settings, the no-key replay and the ledger of the dollar stop |
 | `steps/replay.py` | The model's stand-in when there is no model key: a scripted model, in the real agent, makes chat 1 and chat 2's saves through the real tools and write path. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
 | `webinar-local.ipynb` | The same notebook for a free local model: fixed read tools (`read_facts`, `my_gifts`) in place of `ask_memory`. Checked by `tests/test_notebook_local.py` |
 | `steps/agent_local.py` | The agent of `webinar-local.ipynb`: the same write tools and loop as `steps/agent.py`, and read tools that run fixed queries from `steps/memory.py` (`READ_FACTS`, `GIFTS`); the model fills only the values |
 | `steps/agent.py` | The same agent as the notebook cells, for the tests and the scripts: the prompt, eight tools as plain functions, and one loop that reads memory before a message and writes it after the turn. The login picks the graph, the model never sees it |
 | `steps/llm.py` | The model client: one setting (`MODEL`), a hard dollar stop on each call (none for a model on this machine, which is free) |
 | `steps/show.py` | Display code for the notebook: `draw`, the picture of a customer's memory. The tables and the printed steps of a chat are code in the cells |
-| `steps/memory.py` | `check_and_stage` checks the quote, then stages a candidate; `promote` writes each fact with one query (add, update, delete as an end date, no change); the stored chat; the reads; `run_model_query` checks a query the model wrote (the `current` filter, labels and edge types from the schema) and runs it with the read-only login |
+| `steps/memory.py` | The same code as the notebook cells (a test keeps the two the same text), for the scripts and the tests. `check_and_stage` checks the quote, then stages a candidate; `promote` writes each fact with one query (add, update, delete as an end date, no change); the stored chat; the reads; `run_model_query` checks a query the model wrote (the `current` filter, labels and edge types from the schema) and runs it with the read-only login |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |
 | `steps/store_data.py` | The store's data: the catalog, four hand-made customers, and generated ones |
 | `steps/budget.py` | The hard dollar stop: a ledger file (`.ledger.json`) and the price ceiling |

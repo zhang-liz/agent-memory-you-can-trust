@@ -1,21 +1,21 @@
 """The store assistant in plain Python: a prompt, eight tools, and one loop. One graph per customer.
 
-The tools stage facts. After each turn one step writes them (memory.write_after_turn).
+The tools stage facts. After each turn one step writes them (write_after_turn, in steps/memory.py).
 The chat itself is stored in the same graph. The agent object keeps nothing between turns.
 
 The notebook (webinar.ipynb) builds this same code in its cells; tests/test_notebook.py keeps the two the same.
 With no model key (or NB_NO_MODEL=1) a scripted model stands in (steps/replay.py)."""
 import inspect
 import json
-import re
 from dataclasses import dataclass
 
 from falkordb import FalkorDB
 from pydantic import ValidationError, create_model
 
 import llm
-import memory
-from memory import Role, Size, Style, profile_text, read_chat, save_message
+from llm import model_client
+from memory import (QUERY_LOG, RETURN_DAYS, Role, Size, Style, check_and_stage, clear_logs, do_ask_memory, find_items,
+                    memory_note, profile_text, read_chat, save_message, write_after_turn, write_graph)
 from store import ADMIN, DAY_MS, HOST, PORT, READER, now_ms
 
 PROMPT = """You are the store's shopping assistant for one signed-in customer.
@@ -50,7 +50,7 @@ class Turn:
 # ---------------------------------------------------------------- the write tools: they only stage
 def stage_checked(turn, kind, person, value, quote, new_name=None):
     """Check the fact against the customer's own words, then stage it. No fact is written here."""
-    return memory.check_and_stage(turn.graph, turn.message, kind, person, value, quote, turn.chat_id, new_name)
+    return check_and_stage(turn.graph, turn.message, kind, person, value, quote, turn.chat_id, new_name)
 
 
 def save_size(turn, person: str, size: Size, quote: str) -> str:
@@ -84,10 +84,10 @@ def mark_gift(turn, item: str, person: str, quote: str) -> str:
 
 # ---------------------------------------------------------------- the read tools: the read-only login
 def read_rows(graph, query, params=None):
-    """Run a read-only query, one second at most. Keep it in the log that memory.reads() returns."""
+    """Run a read-only query, one second at most. Keep it in the log that reads() returns."""
     result = graph.ro_query(query, params or {}, timeout=1000)
     rows = [dict(zip([column[1] for column in result.header], row)) for row in result.result_set]
-    memory.QUERY_LOG.append((query.strip(), rows))
+    QUERY_LOG.append((query.strip(), rows))
     return rows
 
 
@@ -101,8 +101,6 @@ def my_orders(turn) -> str:
     return str(read_rows(turn.reader, MY_ORDERS))
 
 
-ORDERED_ITEMS = """MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)
-                   RETURN i.id, i.name ORDER BY o.at DESC"""
 GIFT_SIZE = """MATCH (o:Order)-[:CONTAINS]->(i:Item {id:$i})-[:FOR]->(p:Person)
                OPTIONAL MATCH (p)-[r:WEARS_SIZE {current:true}]->(z:Size)
                RETURN i.sku AS sku, i.name AS item, i.size AS bought, p.name AS gift_for,
@@ -111,22 +109,13 @@ STOCK_IN_SIZE = """MATCH (:Product {sku:$sku})-[s:IN_STOCK]->(:Size {name:$size}
                    RETURN s.qty AS in_stock"""
 
 
-def find_item(reader, item):
-    """The id of the newest ordered item whose name has every word the customer used ("the denim jacket")."""
-    words = [w for w in re.findall(r"\w+", item.lower()) if w not in {"the", "my", "a", "an", "i", "bought"}]
-    for item_id, name in reader.ro_query(ORDERED_ITEMS).result_set:
-        if all(w in " ".join(re.findall(r"\w+", name.lower())) for w in words):
-            return item_id
-    return None
-
-
 def swap_options(turn, item: str) -> str:
     """The customer wants to swap or exchange a gift they bought. item: its name in their words,
     e.g. "jacket". Returns who it was for, their size now, stock in that size, and the return window."""
-    item_id = find_item(turn.reader, item)
-    if item_id is None:
+    found = find_items(turn.reader, item)                       # the newest ordered item with her words
+    if not found:
         return f"no {item!r} in the orders; call my_orders to see them"
-    rows = read_rows(turn.reader, GIFT_SIZE, {"i": item_id})
+    rows = read_rows(turn.reader, GIFT_SIZE, {"i": found[0][0]})
     if not rows:
         return "no gift found for that item; ask who it was for"
     gift = rows[0]
@@ -137,15 +126,15 @@ def swap_options(turn, item: str) -> str:
     days = (now_ms() - gift["ordered_at"]) // DAY_MS
     return (f"{gift['item']} bought in {gift['bought']}, a gift for {gift['gift_for']}, who wears {gift['their_size']} now. "
             f"In stock in {gift['their_size']}: {stock[0]['in_stock'] if stock else 0}. "
-            f"Ordered {days} days ago; returns and swaps are open for {memory.RETURN_DAYS} days after the order: "
-            + (f"{memory.RETURN_DAYS - days} days left." if days <= memory.RETURN_DAYS else "the window is closed."))
+            f"Ordered {days} days ago; returns and swaps are open for {RETURN_DAYS} days after the order: "
+            + (f"{RETURN_DAYS - days} days left." if days <= RETURN_DAYS else "the window is closed."))
 
 
 def ask_memory(turn, question: str) -> str:
     """Answer an open question about the customer's people, gifts, returns or sizes with a
     read-only query. Not for swaps or exchanges: use swap_options, which also checks stock
     and the return window. Returns the query and the rows it read."""
-    return memory.do_ask_memory(turn.model, turn.reader, question)
+    return do_ask_memory(turn.model, turn.reader, question)
 
 
 WRITE_TOOLS = [save_size, save_family, like_style, forget_style, mark_gift]
@@ -179,11 +168,11 @@ def call_tool(tools, turn, name, json_args):
 # ---------------------------------------------------------------- the agent: one loop
 def run_turn(agent, chat_id, message):
     """One customer message. Yields each step as (name, data), so the caller can print it."""
-    memory.clear_logs()
+    clear_logs()
     profile = profile_text(agent.reader)                           # 1. BEFORE the message: read memory
     yield "read memory", profile
-    note = memory.memory_note(agent.graph, chat_id)                # facts refused in the last turn, if any
-    system = PROMPT + "\n" + profile + (f"\nMemory note: {note}" if note else "")
+    note = memory_note(agent.graph, chat_id)                       # facts not kept from the last turn, if any
+    system = agent.prompt + "\n" + profile + (f"\nMemory note: {note}" if note else "")
     messages = [{"role": "system", "content": system}, *read_chat(agent.graph, chat_id),
                 {"role": "user", "content": message}]
     turn = Turn(agent.graph, agent.reader, chat_id, message, agent.model)
@@ -202,18 +191,19 @@ def run_turn(agent, chat_id, message):
     save_message(agent.graph, chat_id, "user", message)            # saved with the reply: a failed turn saves nothing
     save_message(agent.graph, chat_id, "assistant", reply.content or "")
     yield "reply", reply.content or ""
-    yield "write memory", memory.write_after_turn(agent.graph, chat_id)   # 3. AFTER the turn: write the staged facts
+    yield "write memory", write_after_turn(agent.graph, chat_id)   # 3. AFTER the turn: write the staged facts
 
 
 class Agent:
     """The assistant for one customer. The login gives the customer id. The model never sees it."""
 
-    def __init__(self, customer_id, model=None, tools=None):
+    def __init__(self, customer_id, model=None, tools=None, prompt=None):
         name = f"user_c{int(customer_id)}"                                         # the customer's graph
         self.graph = FalkorDB(host=HOST, port=PORT, **ADMIN).select_graph(name)      # the app's login
         self.reader = FalkorDB(host=HOST, port=PORT, **READER).select_graph(name)    # the same graph, read-only login
-        self.model = model or llm.client()
+        self.model = model or model_client()
         self.tools = tools or WRITE_TOOLS + READ_TOOLS
+        self.prompt = prompt or PROMPT                                             # the rules: PROMPT, or a newer version
 
     def turn(self, chat_id, message):
         return run_turn(self, chat_id, message)
@@ -234,4 +224,4 @@ def chat(agent, thread_id: str, text: str):
 def chat_history(customer_id: int, thread_id: str):
     """A stored chat, read back from the customer's graph: [(who, text), ...]."""
     return [("Customer" if m["role"] == "user" else "Agent", m["content"])
-            for m in read_chat(memory.write_graph(customer_id), thread_id) if m["content"]]
+            for m in read_chat(write_graph(customer_id), thread_id) if m["content"]]
