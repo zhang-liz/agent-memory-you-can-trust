@@ -1,0 +1,97 @@
+"""Run webinar-local.ipynb (the local model copy) from top to bottom with no model, and check it.
+
+    uv run --group notebook python tests/test_notebook_local.py
+
+It never calls a model: it sets NB_NO_MODEL=1 for the kernel. It resets Emma's and Bob's graphs.
+Checks: it runs clean; the agent reads with fixed queries (read_facts, my_gifts) in place of ask_memory;
+the agent cells are the code in steps/agent_local.py, steps/agent.py and steps/memory.py; no failure
+words outside the two "guard" cells; no "walk".
+"""
+import os
+import pathlib
+import re
+import sys
+from typing import Literal
+
+import nbformat
+from nbclient import NotebookClient
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+os.environ["NB_NO_MODEL"] = "1"  # the kernel gets this environment
+os.chdir(ROOT)
+sys.path.insert(0, str(ROOT / "steps"))
+import memory  # noqa: E402
+
+nb = nbformat.read(ROOT / "webinar-local.ipynb", as_version=4)
+assert all(not c.get("outputs") for c in nb.cells if c.cell_type == "code"), "commit the notebook with its outputs cleared"
+NotebookClient(nb, timeout=120, kernel_name="python3").execute()
+
+
+def text(cell):
+    parts = []
+    for o in cell.get("outputs", []):
+        if o.output_type == "stream":
+            assert o.name == "stdout", f"a cell wrote to stderr:\n{o.text[:400]}"
+            parts.append(o.text)
+        elif o.output_type in ("display_data", "execute_result"):
+            parts.append(o.data.get("text/plain", ""))
+        else:
+            raise AssertionError(f"a cell raised an error: {o.get('ename')}: {o.get('evalue')}")
+    return "".join(parts)
+
+
+code = [c for c in nb.cells if c.cell_type == "code"]
+out = {i: text(c) for i, c in enumerate(code)}
+everything = "\n".join(out.values())
+typed = "\n".join(c.source for c in nb.cells)
+PART4 = next(i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith("## 4."))
+core = [c for c in nb.cells[:PART4] if c.cell_type == "code"]
+
+
+def cell(snippet):
+    hits = [i for i, c in enumerate(code) if snippet in c.source]
+    assert len(hits) == 1, (snippet, hits)
+    return out[hits[0]]
+
+
+# the fixed read tools in place of ask_memory; a query the model writes is only part 4's lesson
+assert "ask_memory" not in typed + everything, "the local notebook has no ask_memory"
+listed = cell("for tool in WRITE_TOOLS + READ_TOOLS:")
+assert len(re.findall(r"^\w+\(", listed, re.M)) == 9, listed
+for tool in ("my_orders()", "swap_options(item)", "my_gifts(which)", "read_facts(person, fact, when)"):
+    assert tool in listed, (tool, listed)
+seen = cell("for field, rule in spec(tool)")
+assert "fact : ['size', 'style', 'family']" in seen and "when : ['now', 'history']" in seen, seen
+assert not [c for c in core if re.search(r"write_query\(|run_model_query\(", c.source)], "parts 1-3: the model writes no query"
+lesson = cell("ASK = False")
+assert "check: passed" in lesson and re.search(r"Chloe\s+M", lesson), lesson
+
+# the fixed queries typed in the cells are the ones the repo runs
+typed_reads = {"Literal": Literal}
+exec(next(c.source for c in code if 'PEOPLE = """' in c.source), typed_reads)
+assert typed_reads["READ_FACTS"] == memory.READ_FACTS, "the fixed read queries must be memory.py's"
+
+# each line of the agent cells is a line of the repo's agent code, so the notebook and the repo cannot drift
+repo_lines = {line.strip() for f in ("agent.py", "agent_local.py", "memory.py")
+              for line in (ROOT / "steps" / f).read_text().splitlines()}
+NOTEBOOK_ONLY = ("for tool in WRITE_TOOLS + READ_TOOLS:", 'print(f"{tool.__name__}(', "agent = Agent(customer_id=1)")
+for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_size(", 'PEOPLE = """', "def my_orders(",
+               "def arguments(tool):", "def run_turn(agent, chat_id, message):", "class Agent:"):
+    built = [c.source for c in code if marker in c.source]
+    assert len(built) == 1, f"one cell builds {marker!r}"
+    for line in built[0].splitlines():
+        assert line.strip() in repo_lines or line.strip().startswith(NOTEBOOK_ONLY), f"not in the repo: {line!r}"
+assert "read_facts" in next(c.source for c in code if 'PROMPT = """' in c.source), "the prompt names the fixed reads"
+
+# the chats ran through the real tools: chat 3 read Chloe's size now
+read = cell("for query, rows in memory.reads():")
+assert re.search(r"Denim Jacket\s+S\s+Chloe\s+M", read), read
+
+# the words on screen: no "walk", no dashes, no failure outside the guard cells, no traceback
+assert not re.search(r"walk", typed + everything, re.I), "say follow the links, not walk"
+assert not re.search("[–—]", typed), "no en or em dashes"
+SHOWS_FAILURE = r"\brejected\b|\brefused\b|\bFAIL\b|\bALARM\b|not saved:"
+ran = "\n".join(out[i] for i, c in enumerate(code) if "guard" not in c.metadata.get("tags", []))
+assert not re.findall(SHOWS_FAILURE, ran), re.findall(SHOWS_FAILURE, ran)
+assert "Traceback" not in everything
+print(f"OK: {len(code)} code cells of webinar-local.ipynb ran with no model; fixed reads in place of ask_memory")

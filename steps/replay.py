@@ -3,7 +3,9 @@
 For Emma's chat 1 and chat 2 a scripted model makes the same tool calls a real run makes. The agent,
 its loop, the tools, the checks before a save, the stored chat and the write after the turn are the
 real ones, so every later step has real state to read. For chat 3 (the swap) it calls the real
-swap_options tool, so the reads are real. Any other chat is skipped with one plain line.
+swap_options tool, so the reads are real. With the fixed read tools (steps/agent_local.py) it also
+calls read_facts for chat 4 (a person not in memory) and chat 5 (Chloe's size now and before).
+Any other chat, or a call to a tool the agent does not have, is skipped with one plain line.
 
     uv run python steps/replay.py chat-1     # put Emma's graph where it is after chat 1
     uv run python steps/replay.py chat-2     # ... after chat 2 (the stage backup if a model cell fails)
@@ -19,7 +21,7 @@ EMMA = 1
 
 def script():
     """What the agent saves from chat 1 and chat 2. The quotes are Emma's words."""
-    from agent_live import CHAT1, CHAT2, SWAP
+    from agent_live import CHAT1, CHAT2, OPEN_Q, SWAP, UNKNOWN
     return {
         "chat-1": (CHAT1, [("save_size", {"person": "me", "size": "M", "quote": "I wear a medium"}),
                            ("like_style", {"style": "outdoor", "quote": "I like outdoor stuff"}),
@@ -30,6 +32,8 @@ def script():
         "chat-2": (CHAT2, [("save_size", {"person": "Chloe", "size": "M", "quote": "Chloe is a medium now"}),
                            ("forget_style", {"style": "outdoor", "quote": "forget that I like outdoor stuff"})]),
         "chat-3": (SWAP, [("swap_options", {"item": "denim jacket"})]),
+        "chat-4": (UNKNOWN, [("read_facts", {"person": "Jessica", "fact": "size", "when": "now"})]),
+        "chat-5": (OPEN_Q, [("read_facts", {"person": "sister", "fact": "size", "when": "history"})]),
     }
 
 
@@ -51,6 +55,9 @@ def scripted_model():
         last = max(i for i, m in enumerate(messages) if role(m) == "user")
         done = sum(role(m) == "tool" for m in messages[last + 1:])
         thread, calls = by_text.get(messages[last]["content"], (None, None))
+        offered = {t["function"]["name"] for t in kw.get("tools") or []}
+        if calls and not {name for name, _ in calls} <= offered:
+            thread, calls = None, None  # e.g. read_facts, for the agent with ask_memory
         tool_calls = None
         if calls is None:
             text = SKIPPED
@@ -60,6 +67,8 @@ def scripted_model():
                                        "function": {"name": name, "arguments": json.dumps(args)}}]
         elif thread == "chat-3":
             text = "(no model key: a scripted model called the swap tool for this chat; its reads are real)"
+        elif thread in ("chat-4", "chat-5"):
+            text = "(no model key: a scripted model called the read tool for this chat; its reads are real)"
         else:
             text = ("(no model key: a scripted model made the saves for this chat, through the same "
                     "tools and the same write path)")
