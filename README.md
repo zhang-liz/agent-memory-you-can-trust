@@ -25,12 +25,6 @@ Then open the notebook from the webinar and run the cells in order, one at a tim
 uv run --group notebook jupyter lab webinar.ipynb
 ```
 
-To run it on a free local model in place of OpenAI, open `webinar-local.ipynb`. It is the same notebook
-with fixed read tools: the agent writes no query, it picks a read tool and fills in the values from short
-lists. Pull a model with [Ollama](https://ollama.com), set `LOCAL_MODEL` in `.env` (for example
-`LOCAL_MODEL=qwen3:8b`), and run the cells. The stage beats run on it too: `AGENT=local uv run python stage.py open`
-(with `OPENAI_BASE_URL=http://localhost:11434/v1`, `OPENAI_API_KEY=ollama` and `MODEL` set to the Ollama tag).
-
 Each chat prints its steps in order: what the agent reads from memory before the message, each tool
 call and its result, the reply, and what is written to memory after the turn. After each change the
 notebook draws the customer's graph, so you see the new facts and the ended ones.
@@ -63,6 +57,26 @@ Each beat prints what the promote step kept or refused after the turn. Here prom
 every turn (`memory.write_after_turn`), for that chat's candidates only. A queue or cron job runs it for the whole
 customer, one promote per customer at a time, and picks up what other chats left staged.
 
+### Run it free on your laptop
+
+`webinar-local.ipynb` is the same notebook on a free model on your own machine, with no key. Its agent
+writes no query: it picks a read tool and fills in the values from short lists. The model is
+`bonsai-2:27b`, and it needs about 10 GB of free memory.
+
+```bash
+# install Ollama from https://ollama.com, then:
+ollama pull bonsai-2:27b
+uv run --group notebook jupyter lab webinar-local.ipynb
+```
+
+To use another model you pulled, set `LOCAL_MODEL` in `.env`. The search lessons also need an embedding
+model: pull one with Ollama and set `LOCAL_EMBED_MODEL` in `.env`. Its calls spend no money, so they skip the
+dollar stop in `steps/budget.py`. The stage beats run on it too:
+
+```bash
+OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=bonsai-2:27b AGENT=local uv run python stage.py open
+```
+
 ## What is where
 
 | File | What it shows |
@@ -72,7 +86,7 @@ customer, one promote per customer at a time, and picks up what other chats left
 | `webinar-local.ipynb` | The same notebook for a free local model: fixed read tools (`read_facts`, `my_gifts`) in place of `ask_memory`. Checked by `tests/test_notebook_local.py` |
 | `steps/agent_local.py` | The agent of `webinar-local.ipynb`: the same write tools and loop as `steps/agent.py`, and read tools that run fixed queries from `steps/memory.py` (`READ_FACTS`, `GIFTS`); the model fills only the values |
 | `steps/agent.py` | The same agent as the notebook cells, for the tests and the scripts: the prompt, eight tools as plain functions, and one loop that reads memory before a message and writes it after the turn. The login picks the graph, the model never sees it |
-| `steps/llm.py` | The model client: one setting (`MODEL`), a hard dollar stop on each call |
+| `steps/llm.py` | The model client: one setting (`MODEL`), a hard dollar stop on each call (none for a model on this machine, which is free) |
 | `steps/show.py` | Display code for the notebook: `show` (a table), `draw` (the graph picture), `chat` (the printed steps of a turn) |
 | `steps/memory.py` | The write tools check the quote, then stage a candidate; `promote` writes each fact with one query (add, update, delete as an end date, no change); the read tools; `ask_memory` on a read-only graph, which refuses a query that skips `current` |
 | `steps/store.py` | Graph names, the two logins, loading and resetting a customer |

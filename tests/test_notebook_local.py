@@ -4,8 +4,10 @@
 
 It never calls a model: it sets NB_NO_MODEL=1 for the kernel. It resets Emma's and Bob's graphs.
 Checks: it runs clean; the agent reads with fixed queries (read_facts, my_gifts) in place of ask_memory;
-the agent cells are the code in steps/agent_local.py, steps/agent.py and steps/memory.py; no failure
-words outside the two "guard" cells; no "walk".
+the agent cells are the code in steps/agent_local.py, steps/agent.py and steps/memory.py; the local model
+setup (bonsai-2:27b by default); no dollar lines; the contents links, parts 4-9 and the new lessons of
+webinar.ipynb; no failure words outside the two "guard" cells; no "walk".
+webinar-local.ipynb is built from webinar.ipynb by make_local.py; this test is the check of that build.
 """
 import os
 import pathlib
@@ -74,9 +76,11 @@ assert typed_reads["READ_FACTS"] == memory.READ_FACTS, "the fixed read queries m
 # each line of the agent cells is a line of the repo's agent code, so the notebook and the repo cannot drift
 repo_lines = {line.strip() for f in ("agent.py", "agent_local.py", "memory.py")
               for line in (ROOT / "steps" / f).read_text().splitlines()}
-NOTEBOOK_ONLY = ("for tool in WRITE_TOOLS + READ_TOOLS:", 'print(f"{tool.__name__}(', "agent = Agent(customer_id=1)")
-for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_size(", 'PEOPLE = """', "def my_orders(",
-               "def arguments(tool):", "def run_turn(agent, chat_id, message):", "class Agent:"):
+NOTEBOOK_ONLY = ("for tool in WRITE_TOOLS + READ_TOOLS:", 'print(f"{tool.__name__}(', "agent = Agent(customer_id=1)",
+                 "print(textwrap.fill(profile_text(emma_reader), 100))")
+for marker in ('PROMPT = """', 'SAVE_MESSAGE = """', "class Turn:", "def save_size(", "def profile_text(", 'PEOPLE = """',
+               "def my_orders(", "def swap_options(", "def read_facts(", "def arguments(tool):",
+               "def run_turn(agent, chat_id, message):", "class Agent:"):
     built = [c.source for c in code if marker in c.source]
     assert len(built) == 1, f"one cell builds {marker!r}"
     for line in built[0].splitlines():
@@ -94,4 +98,43 @@ SHOWS_FAILURE = r"\brejected\b|\brefused\b|\bFAIL\b|\bALARM\b|not saved:"
 ran = "\n".join(out[i] for i, c in enumerate(code) if "guard" not in c.metadata.get("tags", []))
 assert not re.findall(SHOWS_FAILURE, ran), re.findall(SHOWS_FAILURE, ran)
 assert "Traceback" not in everything
+
+# the local model: set in the setup cell, the only cell that names the tool to install; free, so no dollar lines
+setup = code[0].source
+assert 'os.getenv("LOCAL_MODEL", "bonsai-2:27b")' in setup and "localhost:11434" in setup, setup
+assert "llm.NAME =" not in typed, "llm.py keeps a tag such as bonsai-2:27b whole"
+assert [c for c in nb.cells if "ollama" in c.source.lower()] == [code[0]], "the tool to install is named in the setup cell only"
+assert not re.search(r"\$\d|\$\{|at most \$|dollar|price ceiling|budget\.", typed + everything), "no dollar lines"
+assert not re.search(r"ornith", typed, re.I)
+COST = "### What a run costs"
+at = next(i for i, c in enumerate(nb.cells) if c.source.startswith(COST))
+assert "tokens and seconds" in nb.cells[at].source and '"seconds": round(time.time() - started, 1)' in nb.cells[at + 2].source
+
+# today's webinar.ipynb is all here: the contents links, parts 4-9, the chart, and the new lessons
+toc = nb.cells[1].source
+assert toc.startswith("## Contents"), "run python3 scripts/toc.py webinar-local.ipynb"
+anchors = set(re.findall(r'<a id="([^"]+)"></a>', "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")))
+links = re.findall(r"\]\(#([^)]+)\)", toc)
+assert links and set(links) <= anchors and len(links) == len(anchors), set(links) ^ anchors
+heads = [re.sub(r'\s*<a id="[^"]*"></a>$', "", line) for c in nb.cells if c.cell_type == "markdown"
+         for line in c.source.splitlines() if line.startswith("## ") and line != "## Contents"]
+assert [h.split(".")[0] for h in heads[:9]] == [f"## {n}" for n in range(1, 10)], heads
+SKIP_LINE = "(skipped: this cell needs a model on this machine)"
+chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
+assert text(chart).strip() == SKIP_LINE, text(chart)
+markdown = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
+for lesson in ("Reuse the steps of a run that worked", "Score the agent's memory, three runs per case"):
+    assert re.search(rf"^### {re.escape(lesson)}\b", markdown, re.M) and f"| {lesson} |" in markdown, lesson
+runs_out = cell("SAVE_RUN = ")
+assert runs_out.count("worked ") == 3 and runs_out.count("did not work ") == 1 and "read_facts" in runs_out, runs_out
+cases_out = cell("CHAT_FACTS = ")
+behavior = __import__("7_behavior_evals")
+for name, message, _ in behavior.CASES:
+    assert re.search(re.escape(name) + r"\s+" + re.escape(message), cases_out), (name, cases_out)
+assert cell('lesson_copy(emma, "user_c1_scores")').strip() == SKIP_LINE
+for name in ("def print_rows(", "def print_table(", "def chat("):
+    assert len([c for c in code if name in c.source]) == 1, f"one cell defines {name}"
+last = nb.cells[-1].source
+assert last.startswith("## Optional: FalkorDB under other memory systems")
+assert all(f"https://docs.falkordb.com/agentic-memory/{n}" in last for n in ("graphiti", "mem0")), last
 print(f"OK: {len(code)} code cells of webinar-local.ipynb ran with no model; fixed reads in place of ask_memory")

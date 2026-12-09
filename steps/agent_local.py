@@ -10,12 +10,14 @@ tests/test_notebook_local.py keeps the notebook and this file the same.
 Run the stage beats with it: AGENT=local uv run python stage.py open"""
 from dataclasses import dataclass
 
+from falkordb import FalkorDB
+
 import llm
 import memory
 from agent import (WRITE_TOOLS, call_tool, chat, chat_history, forget_style, like_style, mark_gift,  # noqa: F401
                    my_orders, save_family, save_size, spec, swap_options)
-from memory import READ_FACTS, Fact, Gifts, When, read_chat, save_message
-from store import graph_name
+from memory import READ_FACTS, Fact, Gifts, When, profile_text, read_chat, save_message
+from store import ADMIN, HOST, PORT, READER
 
 PROMPT = """You are the store's shopping assistant for one signed-in customer.
 Memory: when the customer states a lasting fact about themselves or their people (sizes,
@@ -70,7 +72,7 @@ READ_TOOLS = [my_orders, swap_options, my_gifts, read_facts]
 def run_turn(agent, chat_id, message):
     """One customer message. Yields each step as (name, data), so the caller can print it."""
     memory.clear_logs()
-    profile = memory.profile_text(agent.reader)                    # 1. BEFORE the message: read memory
+    profile = profile_text(agent.reader)                           # 1. BEFORE the message: read memory
     yield "read memory", profile
     note = memory.memory_note(agent.graph, chat_id)                # facts refused in the last turn, if any
     system = PROMPT + "\n" + profile + (f"\nMemory note: {note}" if note else "")
@@ -99,8 +101,9 @@ class Agent:
     """The assistant for one customer. The login gives the customer id. The model never sees it."""
 
     def __init__(self, customer_id, model=None, tools=None):
-        self.graph = memory.write_graph(customer_id)                  # user_c<id>, with the app's login
-        self.reader = memory.read_graph(graph_name(customer_id))      # the same graph, read-only login
+        name = f"user_c{int(customer_id)}"                                         # the customer's graph
+        self.graph = FalkorDB(host=HOST, port=PORT, **ADMIN).select_graph(name)      # the app's login
+        self.reader = FalkorDB(host=HOST, port=PORT, **READER).select_graph(name)    # the same graph, read-only login
         self.model = model or llm.client()
         self.tools = tools or WRITE_TOOLS + READ_TOOLS
 
