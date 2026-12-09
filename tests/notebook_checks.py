@@ -1,4 +1,5 @@
-"""Checks that both notebook tests run: the counts the text states, the Start here links, no graph left behind."""
+"""Checks that both notebook tests run: the counts the text states, the lesson tables, the pictures and the links
+between parts, no graph left behind."""
 import ast
 import re
 
@@ -16,7 +17,7 @@ def number(word):
 
 
 def check_text(nb, n_tools):
-    """The counts the markdown states match the code; the lesson table and Start here match the headings."""
+    """The counts the markdown states match the code; each part's lesson table matches its headings."""
     cells, code = nb.cells, [c for c in nb.cells if c.cell_type == "code"]
     markdown = "\n".join(c.source for c in cells if c.cell_type == "markdown")
     tools = next(c.source for c in code if "READ_TOOLS = [" in c.source)
@@ -31,38 +32,22 @@ def check_text(nb, n_tools):
     for said, n in stated:
         assert number(said) == n, (said, n)
 
-    # each part: "N lessons" in its text is the number of its lesson headings
+    # each part: "N lessons" in its text is the number of its lesson headings (parts 4 to 7 are the lessons)
     parts = [i for i, c in enumerate(cells) if c.cell_type == "markdown" and re.match(r"## \d\.", c.source)]
-    lessons = {}
     for a, b in zip(parts, parts[1:] + [len(cells)]):
+        if not re.match(r"## [4-7]\.", cells[a].source):
+            continue
         heads = [ANCHOR.sub("", line)[4:] for c in cells[a:b] if c.cell_type == "markdown"
                  for line in c.source.splitlines()[:1] if line.startswith("### ")]
-        lessons[ANCHOR.sub("", cells[a].source.splitlines()[0])] = heads
-        if not re.match(r"## [5-8]\.", cells[a].source):
-            continue
+        name = ANCHOR.sub("", cells[a].source.splitlines()[0])
         for said in re.findall(r"\b(\w+)\s+lessons\b", "\n".join(c.source for c in cells[a:b] if c.cell_type == "markdown")):
             if number(said) is not None:
-                assert number(said) == len(heads), (cells[a].source.splitlines()[0], said, heads)
+                assert number(said) == len(heads), (name, said, heads)
+        # the part's lesson table, in its first cell: one row per lesson heading, in order
+        rows = [[x.strip() for x in line.strip("|").split("|")] for line in cells[a].source.splitlines()
+                if line.startswith("| ") and not line.startswith("| Lesson |")]
+        assert [r[0] for r in rows] == heads, (name, [r[0] for r in rows], heads)
 
-    # the lesson table: one row per lesson of parts 5 to 8, in order; "Start here" and its links match
-    setup = next(c.source for c in cells if c.cell_type == "markdown" and c.source.startswith("## 4."))
-    rows = [[x.strip() for x in line.strip("|").split("|")] for line in setup.splitlines()
-            if line.startswith("| ") and not line.startswith("| Section")]
-    taught = [h for part, heads in lessons.items() if re.match(r"## [5-8]\.", part) for h in heads]
-    assert [r[1] for r in rows] == taught, ([r[1] for r in rows], taught)
-    start = [r[1] for r in rows if r[-1] == "yes"]
-    said = re.search(r"start\s+with\s+the\s+(\w+)\s+lessons\s+marked", setup)
-    assert said and number(said.group(1)) == len(start), (said, start)
-    listed = re.findall(r"^\d+\. \[([^\]]+)\]\(#([^)]+)\)", setup, re.M)
-    assert [name for name, _ in listed] == start, (listed, start)
-    anchors = set(re.findall(r'<a id="([^"]+)"></a>', markdown))
-    for name, link in listed:
-        assert link == slug(name) and link in anchors, (name, link)
-
-    # "the four code cells of this part" is the number of code cells in part 4
-    a = parts[3]
-    said = re.search(r"\bthe\s+(\w+)\s+code\s+cells\s+of\s+this\s+part", setup)
-    assert said and number(said.group(1)) == sum(c.cell_type == "code" for c in cells[a:parts[4]]), said
     # "Five cases": the score lesson's cases
     cases = next(c.source for c in code if "CASES = [" in c.source and "CHAT_FACTS" in c.source)
     n_cases = len(next(n.value.elts for n in ast.parse(cases).body if isinstance(n, ast.Assign)
@@ -70,6 +55,49 @@ def check_text(nb, n_tools):
     for said in re.findall(r"\b(\w+)\s+cases\b", markdown):
         if number(said) is not None:
             assert number(said) == n_cases, (said, n_cases)
+
+
+# Liz, 2026-12-09: "No matter where they are in the notebook, they can easily jump to another section without
+# endlessly scrolling" and "I don't want you to start thinking inside lessons versus live. Everything will be live."
+SPLIT_WORDS = r"lesson setup|take-home|take home|\bstart here\b|you can skip|\boptional\b(?![ -]match)"
+
+
+def check_navigation(nb, root):
+    """The big picture at the top; each part ("## " heading): the jump bar under its heading, its picture (on disk)
+    and a "where you are" line, and at its end a recap and the link back to the contents. No words that split
+    the notebook into live and extra."""
+    cells = nb.cells
+    markdown = "\n".join(c.source for c in cells if c.cell_type == "markdown")
+    anchors = set(re.findall(r'<a id="([^"]+)"></a>', markdown))
+    assert cells[1].source.startswith('## Contents <a id="contents"></a>'), "run python3 scripts/toc.py"
+    assert "View, Table of Contents" in cells[1].source
+    first = next(i for i, c in enumerate(cells) if c.source.startswith("## 1."))
+    big = re.findall(r'<img src="(docs/diagrams/big_picture\.png)"', "\n".join(c.source for c in cells[:first]))
+    assert big and (root / big[0]).exists(), "the big picture, above part 1"
+    heads = [i for i, c in enumerate(cells) if c.cell_type == "markdown" and c.source.startswith("## ")
+             and not c.source.startswith("## Contents")]
+    numbered = [i for i in heads if re.match(r"## \d+\. ", cells[i].source)]
+    assert [int(re.match(r"## (\d+)\.", cells[i].source).group(1)) for i in numbered] == list(range(1, len(numbered) + 1))
+    for a, b in zip(heads, heads[1:] + [len(cells)]):
+        head, bar = cells[a].source.splitlines()[:2]
+        links = re.findall(r"\]\(#([^)]+)\)", bar)
+        assert bar.startswith("[Contents](#contents) · ") and len(links) == len(heads), (head, bar)
+        assert set(links) <= anchors and re.search(r"· \*\*[^*]+\*\*", bar), (head, bar)
+        last = cells[b - 1]
+        assert last.cell_type == "markdown" and last.source.rstrip().endswith("[Back to contents](#contents)"), head
+        if a not in numbered:
+            continue
+        n = int(re.match(r"## (\d+)\.", head).group(1))
+        pic = re.search(r'<img src="(docs/diagrams/part_(\d+)\.png)"', cells[a].source)
+        assert pic and int(pic.group(2)) == n and (root / pic.group(1)).exists(), f"part {n}: its picture"
+        assert "**Where you are:**" in cells[a].source, f"part {n}: the where you are line"
+        assert last.source.startswith("**What you built"), f"part {n}: the recap at its end"
+        if not last.source.startswith("**What you built in parts"):           # the big recap after part 3 is longer
+            bullets = re.findall(r"^- ", last.source.split("**Try this:**")[0], re.M)
+            assert 1 <= len(bullets) <= 3, f"part {n}: a recap of 3 bullets at most"
+    assert any(c.source.startswith("**What you built in parts") for c in cells), "the larger recap"
+    split = re.findall(SPLIT_WORDS, markdown, re.I)
+    assert not split, f"words that split the notebook into live and extra: {split}"
 
 
 def check_graphs(nb, before, after):

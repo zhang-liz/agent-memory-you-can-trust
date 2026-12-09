@@ -34,12 +34,14 @@ The notebook runs with no key. The three `chat(...)` cells call the model when `
 key, a scripted model runs in the same agent: chat 1, chat 2 and the swap in chat 3 make their tool
 calls through the same tools and the same write path.
 
-The notebook has nine parts. Parts 1 to 3 build the agent and run it: set up FalkorDB (connect, one
-graph per customer, the store's data, the data model, the read-only login), build the agent (save a fact,
-read it back, the prompt, the stored chat, the tools, the loop), and use the memory (chats that write facts,
-and chats that read them). Part 4 sets up the lessons. Parts 5 to 8 are the lessons, one technique each:
-what to remember, when to read and write, how to store and find, and how to trust it. Part 9 lists what to
-take to your own agent. A short last section links to the FalkorDB guides for Graphiti and Mem0.
+The notebook is the whole live webinar, in eight parts. It opens with a short overview and the big picture of
+what we build. Each part opens with that picture, its own boxes in pink, a bar of links to every other part,
+and a "where you are" line; it ends with a short recap. Parts 1 to 3 build the agent and run it: set up
+FalkorDB (connect, one graph per customer, Cypher in one minute, the data model, the store's data, the
+read-only login), build the agent (save a fact, read it back, the prompt, the stored chat, the tools, the
+loop), and use the memory (chats that write facts, and chats that read them). Parts 4 to 7 add one technique
+per lesson: what to remember, when to read and write, how to store and find, and how to trust it. Part 8
+lists what to take to your own agent. A short last section links to the FalkorDB guides for Graphiti and Mem0.
 
 Or run the same beats in the terminal:
 
@@ -100,9 +102,10 @@ OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=qwen3.5:9b
 | `verify.py` | Checks the setup and loads the demo data |
 | `scripts_make_store.py`, `scripts_load_store.py` | Make the store data, then load the catalog and customers 1 to 4 |
 | `scripts/make_local.py` | Builds `webinar-local.ipynb` from `webinar.ipynb` |
-| `scripts/toc.py` | Writes the contents cell at the top of a notebook; run it after a heading changes |
+| `scripts/toc.py` | Writes the contents cell at the top of a notebook, the jump bar under each part's heading and the link back at its end; run it after a heading changes |
+| `scripts/make_diagrams.py` | Makes the big picture and the picture of each part in `docs/diagrams/` (SVG, and PNG with `uv run --no-project --with resvg-py python scripts/make_diagrams.py`) |
 | `docker-compose.yml`, `users.acl` | FalkorDB 6.2.1 with two logins: the app's and the read-only one |
-| `docs/how-it-fits.png` | The picture of the parts, shown at the top of the notebook |
+| `docs/diagrams/` | The pictures in the notebook: `big_picture` at the top, `part_1` to `part_8` at the start of each part |
 | `steps/6_evals.py` | Memory evals as Cypher checks, and the real `CREATE` bug that breaks one |
 | `steps/7_behavior_evals.py` | Behavior checks on the agent's replies |
 | `steps/5_multi_agent.py` | Only the supervisor stages; promote is the one writer; the returns subagent only reads (no model needed) |

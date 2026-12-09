@@ -43,7 +43,7 @@ def text(cell):
 
 
 code = [c for c in nb.cells if c.cell_type == "code"]
-# parts 4-9 are the take-home lessons: its lessons reuse names from parts 1-3, so the one-cell checks look at parts 1-3 only
+# parts 4-7 are the lessons: they reuse names from parts 1-3, so the one-cell checks look at parts 1-3 only
 PART4 = next(i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith("## 4."))
 core = [c for c in nb.cells[:PART4] if c.cell_type == "code"]
 out = {i: text(c) for i, c in enumerate(code)}
@@ -73,7 +73,7 @@ for c in nb.cells:
         assert not [b for b in BANNED_IN_CELLS if b in c.source], c.source
     else:
         assert not re.search(r"^#.*\bfail", c.source, re.I | re.M), f"a heading names a failure:\n{c.source}"
-heads = [line for c in nb.cells if c.cell_type == "markdown" for line in c.source.splitlines() if line.startswith("## ") and line != "## Contents"]
+heads = [line for c in nb.cells if c.cell_type == "markdown" for line in c.source.splitlines() if line.startswith("## ") and not line.startswith("## Contents")]
 heads = [re.sub(r'\s*<a id="[^"]*"></a>$', "", h) for h in heads]
 assert heads[:3] == ["## 1. Set up FalkorDB", "## 2. Build the agent", "## 3. Use the memory"], heads
 assert not (ROOT / "nb.py").exists(), "the notebook has no helper file"
@@ -162,7 +162,6 @@ loop = next(c.source for c in code if "def run_turn(" in c.source)
 for step in ("# 1. BEFORE the message: read memory", "# 2. the model works, one tool call at a time",
              "# 3. AFTER the turn: write the staged facts"):
     assert step in loop, step
-assert (ROOT / "docs" / "how-it-fits.png").exists(), "the picture of the parts"
 
 # each chat prints its steps in order: the read before the message, the tool calls, the reply, the write after
 turn1 = cell('chat(agent, "chat-1"')
@@ -178,7 +177,8 @@ by_hand = "\n".join(c.source for c in code)
 assert all(f"WRITE_{kind.upper()} = " in by_hand for kind in memory.WRITE), "each write query is a cell (same text: above)"
 assert flat(memory.STAGE) in flat(by_hand), "the stage query"
 assert "print(WRITE_SIZE)" in by_hand, "the size update query shown after chat 2"
-assert any("image/png" in o.get("data", {}) for c in code if "how-it-fits.png" in c.source for o in c.outputs), "the picture of the parts"
+# the pictures, the jump bar under each part's heading, the recaps and the links back to the contents
+notebook_checks.check_navigation(nb, ROOT)
 assert "Messages in chat 3 before this one: 0" in cell('chat(agent, "chat-3"'), "chat 3 starts empty"
 
 import show  # noqa: E402  (display code only)
@@ -238,12 +238,12 @@ assert re.search(r"Denim Jacket\s+Chloe\s+M\s*$", out[reads_[1]].strip()), out[r
 order_ = [next(i for i, c in enumerate(code) if s in c.source) for s in ('chat(agent, "chat-1"', "emma.explain(FOLLOW_LINKS", 'chat(agent, "chat-2"')]
 assert reads_[0] < order_[1] and order_ == sorted(order_) and reads_[1] > order_[2], "read and plan after chat 1; the read again after chat 2"
 
-# the optional last section: small, text only, two docs links (Liz removed Cognee on 2026-12-09); and no banned name anywhere
+# the last section: small, text only, two docs links (Liz removed Cognee on 2026-12-09); and no banned name anywhere
 last = nb.cells[-1]
-assert last.cell_type == "markdown" and last.source.startswith("## Optional: FalkorDB under other memory systems")
+assert last.cell_type == "markdown" and last.source.startswith("## Use FalkorDB with other memory tools")
 for name in ("graphiti", "mem0"):
     assert f"https://docs.falkordb.com/agentic-memory/{name}" in last.source, name
-assert len(last.source.splitlines()) <= 25, "the optional section stays small"
+assert len(last.source.splitlines()) <= 30, "the last section stays small"
 whole = "\n".join(c.source for c in nb.cells)
 assert not re.search(r"\b(priya|maya|alice|acme|sarah chen)\b", whole + everything, re.I), "a banned name"
 
@@ -283,16 +283,16 @@ assert toc.startswith("## Contents"), "run python3 scripts/toc.py webinar.ipynb"
 anchors = set(re.findall(r'<a id="([^"]+)"></a>', "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")))
 links = re.findall(r"\]\(#([^)]+)\)", toc)
 assert links and set(links) <= anchors, set(links) - anchors
-assert len(links) == len(anchors), "a heading has no link in the contents cell"
+assert len(links) == len(anchors - {"contents"}), "a heading has no link in the contents cell"
 
 
-# part 4, "Keep a long chat small": the chart of prompt size turn by turn; with no model it prints the skip line
+# part 5, "Keep a long chat small": the chart of prompt size turn by turn; with no model it prints the skip line
 SKIP_LINE = "(skipped: this cell needs a model key)"
 chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
 assert text(chart).strip() == SKIP_LINE, text(chart)
 # part 4, "Reuse the steps of a run that worked": the runs are saved with no model; the search needs one
 assert re.search(r"^#{2,4} Reuse the steps of a run that worked\b", markdown, re.M), "the lesson heading"
-assert "| Reuse the steps of a run that worked |" in markdown, "its row in the lesson table"
+assert "| Reuse the steps of a run that worked |" in markdown, "its row in its part's lesson table"
 runs_out = cell("SAVE_RUN = ")
 assert runs_out.count("worked ") == 3 and runs_out.count("did not work ") == 1, runs_out
 assert "swap_options" in runs_out and "save_family then save_size" in runs_out, runs_out
@@ -303,12 +303,12 @@ heads4 = [re.sub(r'\s*<a id="[^"]*"></a>$', "", h) for h in heads4]
 steps_at = heads4.index("The agent's own steps are memory too")
 assert heads4[steps_at + 1] == "Reuse the steps of a run that worked", heads4[steps_at:steps_at + 2]
 
-# part 8, "Score the agent's memory, three runs per case": right after the tool tests, the five cases of
+# part 7, "Score the agent's memory, three runs per case": right after the tool tests, the five cases of
 # steps/7_behavior_evals.py with the same checks, three runs each; with no model the loop prints the skip line
 SCORE = "Score the agent's memory, three runs per case"
-p8 = heads4.index("8. How to trust it")
-assert heads4[p8 + 2:p8 + 4] == ["Test which tool the agent picks", SCORE], heads4[p8:p8 + 4]
-assert f"| | {SCORE} |" in markdown, "its row in the lesson table"
+p7 = heads4.index("7. How to trust it")
+assert heads4[p7 + 2:p7 + 4] == ["Test which tool the agent picks", SCORE], heads4[p7:p7 + 4]
+assert f"| {SCORE} |" in markdown, "its row in its part's lesson table"
 at = next(i for i, c in enumerate(nb.cells) if c.source.startswith(f"### {SCORE}"))
 lesson = nb.cells[at:at + 4]
 assert [c.cell_type for c in lesson] == ["markdown", "code", "code", "markdown"], [c.cell_type for c in lesson]
@@ -322,11 +322,12 @@ assert "graph.ro_query(DISCOUNT)" in lesson[1].source and "scores.ro_query(CHAT_
 assert "lesson_copy(emma" in lesson[2].source and "RUNS_PER_CASE = 3" in lesson[1].source
 assert cell('lesson_copy(emma, "user_c1_scores")').strip() == SKIP_LINE
 
-# the erase: her words are in no text or list, and the embedding of a changed text is gone too
-erased = cell("erase = erase_copy()                                  # a new copy")
+# the erase, in three cells: her words are in no text or list, and the embedding of a changed text is gone too
+erased = "".join(cell(step) for step in ("erase = erase_copy()                                  # a new copy",
+                                         "# 2. her words, in every other text and list", "# 3. what the model wrote about them"))
 assert "her words are in no text or list" in erased and "embeddings of those texts left: 0" in erased, erased
 assert re.search(r"embeddings deleted [1-9]", erased), erased
-# the counts the text states, the lesson table and its Start here links; no graph left behind
+# the counts the text states, the lesson tables; no graph left behind
 notebook_checks.check_text(nb, n_tools=8)
 notebook_checks.check_graphs(nb, GRAPHS_BEFORE, store.admin_db().list_graphs())
 print(f"OK: {len(code)} code cells ran with no model; the output is as the webinar shows it")

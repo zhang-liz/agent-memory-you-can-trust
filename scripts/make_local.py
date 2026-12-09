@@ -154,6 +154,7 @@ ASK_CELLS.insert(0, new_cell("markdown", "The model gets the schema of the graph
 cells[start:end + 1] = [new_cell(k, t, cells[start]) for k, t in [
     ("markdown",
      "### The fixed reads\n\n"
+     "*Memory type: semantic (the facts).*\n\n"
      "The fixed queries for facts. The filter on `current` is in the query, so no read can leave it out:\n"
      "`when` = \"now\" reads only the facts true now, and \"history\" adds the ended ones, with their end dates.\n"
      "`PEOPLE` finds who the read is about: the customer (\"me\"), \"everyone\", a first name, or a role such as \"sister\"."),
@@ -195,10 +196,6 @@ sub('''    except budget.SpendLimit as error:     # the dollar stop: a second ru
 ''', "")
 
 # ---------------------------------------------------------------- lessons: tools named, tokens and seconds in place of dollars
-sub("- `SPENT_BEFORE`: the ledger total now.\n", "")
-sub("SPENT_BEFORE = budget.spent()        # the ledger total when the lessons start\n", "")
-sub("Emma's agent on a copy, an index made once, the ledger total now, and the catalog",
-    "Emma's agent on a copy, an index made once, and the catalog")
 sub('''same meaning get close numbers. This cell sets up that call, with the same dollar stop as the chat model. The
 ledger charges it at the chat price ceiling in `budget.py`, so a cost line says "at most". A vector index''',
     '''same meaning get close numbers. This cell sets up that call, to an embedding model on this machine: set
@@ -223,7 +220,7 @@ sub('''else:
     with lesson_copy(emma, "user_c1_later") as later:''', '''else:
     started = time.time()
     with lesson_copy(emma, "user_c1_later") as later:''')
-sub('''    print(f"the lessons of this run so far: at most ${budget.spent() - SPENT_BEFORE:.4f}, "
+sub('''    print(f"this run so far: at most ${budget.spent() - SPENT_BEFORE:.4f}, "
           f"at the price ceiling in budget.py")''', '''    print(f"this lesson: {time.time() - started:.0f} s on this machine")''')
 sub("    before = budget.spent()\n", "    started = time.time()\n")
 sub('''    print(f"this cell: at most ${budget.spent() - before:.5f}, at the price ceiling in budget.py")''',
@@ -236,9 +233,11 @@ sub("# the eight tools and the two new ones", "# the nine tools and the two new 
 sub('"ask_memory with the question as it is")', '"read_facts everyone size now")')
 
 # ---------------------------------------------------------------- the approval lesson: the special case
-sub("| | A person approves a query the model wrote | Who checks a query before it runs? | to write the query | |",
-    "| | A person approves a query the model wrote | Who checks a query for a question no tool covers? | to write the query | |")
+sub("| A person approves a query the model wrote | Who checks a query before it runs? | to write the query |",
+    "| A person approves a query the model wrote | Who checks a query for a question no tool covers? | to write the query |")
 put(find("### A person approves a query the model wrote"), """### A person approves a query the model wrote
+
+*Memory type: semantic (the facts).*
 
 Emma asks a question no fixed read was written for: who in her family wears the same size as she does.
 Every read so far ran a fixed query from the code. For a question outside them, the model can write its own
@@ -269,21 +268,21 @@ before it runs. It costs one more model call and a person's time per query. For 
 often, add a fixed read.''')
 
 # ---------------------------------------------------------------- the cost lesson: tokens and seconds
-sub("| | What a run costs | What did the model calls of this run cost? | for the table per call | |",
-    "| | What a run costs | How many tokens and seconds does a turn take? | yes | |")
+sub("| What a run costs | What did the model calls of this run cost? | for the table per call |",
+    "| What a run costs | How many tokens and seconds does a turn take? | yes |")
 sub('''Every turn of Emma's agent calls the model, and you must know what that costs.
 Every model call goes through one client with a dollar stop. After each reply, `steps/budget.py` adds the cost
-to a ledger file. The ledger keeps one number: the total across runs. The lessons read that number when they started,
-so the first line shows what the lessons of this run cost. The prices in the file are a ceiling, so each line says
+to a ledger file. The ledger keeps one number: the total across runs. Part 2 read that number before the first
+model call, so the first line shows what this run cost. The prices in the file are a ceiling, so each line says
 "at most": the real cost is lower.
 
-In the output, look for what the lessons of this run cost, then one row per model call of the turn.''',
+In the output, look for what this run cost, then one row per model call of the turn.''',
     '''Every turn of Emma's agent calls the model, and you must know what that costs. The model runs on your own
 machine, so a call is free: what it costs is tokens and seconds. Each reply reports its tokens, and the cell
 times each call.
 
 In the output, look for one row per model call of the turn: its tokens and its seconds.''')
-cells.remove(find("print(f\"the lessons of this run: at most ${budget.spent() - SPENT_BEFORE:.4f} | \""))
+cells.remove(find("print(f\"this run: at most ${budget.spent() - SPENT_BEFORE:.4f} | \""))
 sub('''For one row per call, wrap the client and note the tokens each reply reports. One question, asked of Emma's
 agent on a copy of her graph. `ask_memory` makes a second model call to write the query, so a turn has two or
 more rows. The cost column uses the price ceiling in `budget.py`. This cell calls the model.''',
@@ -318,8 +317,8 @@ sub("- Check every save in code: the customer's own words, one fact per call, no
     "- Check every save in code: the customer's own words, one fact per call, no card numbers and no email\n")
 
 # ---------------------------------------------------------------- no key: the model runs on this machine
-sub("| Section | Lesson | The question it answers | Model key | Start here |",
-    "| Section | Lesson | The question it answers | Local model | Start here |")
+resub(r"\| Lesson \| The question it answers \| Model key \|", "| Lesson | The question it answers | Local model |",
+      expect=4)    # the lesson table of each of parts 4 to 7
 sub('''With no model key, a lesson marked "yes" prints a skip line. A lesson marked "for ..." runs with no key; the
 key adds the part it names.''', '''With no model running, a lesson marked "yes" prints a skip line. A lesson marked "for ..." runs with no
 model; the model adds the part it names.''')

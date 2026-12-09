@@ -5,7 +5,7 @@
 It never calls a model: it sets NB_NO_MODEL=1 for the kernel. It resets Emma's and Bob's graphs.
 Checks: it runs clean; the agent reads with fixed queries (read_facts, my_gifts) in place of ask_memory;
 the agent cells are the code in steps/agent_local.py, steps/agent.py and steps/memory.py; the local model
-setup (qwen3.5:9b by default); no dollar lines; the contents links, parts 4-9 and the new lessons of
+setup (qwen3.5:9b by default); no dollar lines; the contents links, parts 4-8, the pictures and links between parts, and the new lessons of
 webinar.ipynb; no failure words outside the two "guard" cells; no "walk".
 webinar-local.ipynb is built from webinar.ipynb by make_local.py; this test is the check of that build.
 """
@@ -61,7 +61,7 @@ def cell(snippet):
     return out[hits[0]]
 
 
-# the fixed read tools in place of ask_memory; a query the model writes is only part 4's lesson
+# the fixed read tools in place of ask_memory; a query the model writes is only the approval lesson's
 assert "ask_memory" not in typed + everything, "the local notebook has no ask_memory"
 listed = cell("for tool in WRITE_TOOLS + READ_TOOLS:")
 assert len(re.findall(r"^\w+\(", listed, re.M)) == 9, listed
@@ -129,15 +129,16 @@ COST = "### What a run costs"
 at = next(i for i, c in enumerate(nb.cells) if c.source.startswith(COST))
 assert "tokens and seconds" in nb.cells[at].source and '"seconds": round(time.time() - started, 1)' in nb.cells[at + 2].source
 
-# today's webinar.ipynb is all here: the contents links, parts 4-9, the chart, and the new lessons
+# today's webinar.ipynb is all here: the contents links, parts 4-8, the pictures and links between parts, the chart, the new lessons
 toc = nb.cells[1].source
 assert toc.startswith("## Contents"), "run python3 scripts/toc.py webinar-local.ipynb"
 anchors = set(re.findall(r'<a id="([^"]+)"></a>', "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")))
 links = re.findall(r"\]\(#([^)]+)\)", toc)
-assert links and set(links) <= anchors and len(links) == len(anchors), set(links) ^ anchors
+assert links and set(links) <= anchors and len(links) == len(anchors - {"contents"}), set(links) ^ anchors
+notebook_checks.check_navigation(nb, ROOT)
 heads = [re.sub(r'\s*<a id="[^"]*"></a>$', "", line) for c in nb.cells if c.cell_type == "markdown"
-         for line in c.source.splitlines() if line.startswith("## ") and line != "## Contents"]
-assert [h.split(".")[0] for h in heads[:9]] == [f"## {n}" for n in range(1, 10)], heads
+         for line in c.source.splitlines() if line.startswith("## ") and not line.startswith("## Contents")]
+assert [h.split(".")[0] for h in heads[:8]] == [f"## {n}" for n in range(1, 9)], heads
 SKIP_LINE = "(skipped: this cell needs a model on this machine)"
 chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
 assert text(chart).strip() == SKIP_LINE, text(chart)
@@ -154,9 +155,9 @@ assert cell('lesson_copy(emma, "user_c1_scores")').strip() == SKIP_LINE
 for name in ("def print_rows(", "def print_table(", "def chat("):
     assert len([c for c in code if name in c.source]) == 1, f"one cell defines {name}"
 last = nb.cells[-1].source
-assert last.startswith("## Optional: FalkorDB under other memory systems")
+assert last.startswith("## Use FalkorDB with other memory tools")
 assert all(f"https://docs.falkordb.com/agentic-memory/{n}" in last for n in ("graphiti", "mem0")), last
-# the counts the text states, the lesson table and its Start here links; no graph left behind
+# the counts the text states, the lesson tables; no graph left behind
 notebook_checks.check_text(nb, n_tools=9)
 notebook_checks.check_graphs(nb, GRAPHS_BEFORE, store.admin_db().list_graphs())
 print(f"OK: {len(code)} code cells of webinar-local.ipynb ran with no model; fixed reads in place of ask_memory")
