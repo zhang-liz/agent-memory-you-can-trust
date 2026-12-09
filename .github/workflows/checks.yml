@@ -25,4 +25,5 @@ jobs:
       - run: uv sync --locked --group notebook
       - run: uv run verify.py
       - run: uv run python tests/test_tools.py
+      - run: uv run python tests/test_example.py
       - run: uv run --group notebook python tests/test_notebook.py

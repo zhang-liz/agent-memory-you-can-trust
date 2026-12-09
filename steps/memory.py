@@ -613,13 +613,24 @@ def memory_note(g, chat_id):
     return rows[0][0] if rows and rows[0][0] else ""
 
 
+SMALL_WORDS = {"a", "an", "and", "the", "my", "i", "for", "of", "to", "in", "on", "with", "it", "is", "at",
+               "by", "bought", "got", "gave"}           # small words: the full-text index keeps none of them
+ITEM_SEARCH = """CALL db.idx.fulltext.queryNodes('Item', $words) YIELD node AS i, score
+    MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i)
+    OPTIONAL MATCH (i)-[:FOR]->(p:Person)
+    RETURN i.id, i.name, p.name ORDER BY score DESC, o.at DESC"""
+
+
+def search_words(item):
+    """The customer's words as a full-text search: each word may be one letter off (%jackt% finds jacket),
+    and every word must match. No words: * finds every item."""
+    words = [w for w in norm(item).split() if w not in SMALL_WORDS]
+    return " ".join(f"%{w}%" for w in words) or "*"
+
+
 def find_items(g, item):
-    """Items whose name has every word the customer used ("the denim jacket"), newest first."""
-    words = [w for w in norm(item).split() if w not in {"the", "my", "a", "an", "i", "bought"}]
-    rows = g.ro_query("""MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i:Item)
-        OPTIONAL MATCH (i)-[:FOR]->(p:Person)
-        RETURN i.id, i.name, p.name ORDER BY o.at DESC""").result_set
-    return [r for r in rows if all(w in norm(r[1]) for w in words)]
+    """Items she ordered whose name has every word she used, even with a typo: best match first, then newest."""
+    return g.ro_query(ITEM_SEARCH, {"words": search_words(item)}).result_set
 
 
 # ---------------------------------------------------------------- reads

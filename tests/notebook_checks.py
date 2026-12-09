@@ -118,7 +118,7 @@ def check_graphs(nb, before, after):
 # keep the same code for stage.py, the scripts and the tests; these names must be the same text in both places.
 STEPS = {
     "memory": """STAGE stage QUERY_LOG ASK_LOG PROMOTE_LOG ALARM_LOG clear_logs reads as_text norm said_in WORDS NAME
-                 check_write known staged_family find_items check_and_stage RETURN_DAYS SCHEMA CYPHER_PROMPT write_query
+                 check_write known staged_family SMALL_WORDS ITEM_SEARCH search_words find_items check_and_stage RETURN_DAYS SCHEMA CYPHER_PROMPT write_query
                  FACT_EDGES MEMORY_LABELS MEMORY_EDGES PRIVATE REL BARE INNER NODE CLAUSE_END strip_strings
                  edges_have_a_type passed_on memory_labels_only aliases returns_both filters_current edges_in_schema
                  QUERY_RULES missing_current plain run_model_query do_ask_memory log ALLOWED recheck recheck_gift slot same

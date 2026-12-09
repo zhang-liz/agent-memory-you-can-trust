@@ -137,7 +137,7 @@ sub("- any other question about people, gifts, returns or sizes: ask_memory, wit
     "  they said it (\"Jessica\", \"sister\"), \"me\" for the customer, or \"everyone\" only for all their people.\n"
     "  when: \"history\" if they ask about before or a change, else \"now\"\n")
 sub("\n    model: object      # the model client, for ask_memory", "")
-resub(r"(Turn\([^\n]*?), (?:agent\.model|None)\)", r"\1)", expect=6)   # Turn has no model field
+resub(r"(Turn\([^\n]*?), (?:agent\.model|None)(, agent\.find)?\)", r"\1\2)", expect=7)   # Turn has no model field
 
 # ---------------------------------------------------------------- the read tools: fixed reads in place of ask_memory
 sub("The three read tools. They use the read-only login. `read_rows` runs one read-only query and keeps it in\n"
@@ -210,7 +210,7 @@ for c in cells:
     if c["cell_type"] == "code" and "if llm.no_model():" in src(c) and any(e in src(c) for e in EMBEDS):
         put(c, src(c).replace("if llm.no_model():", "if llm.no_model() or not EMBED_MODEL:"))
         gated += 1
-assert gated == 9, gated     # the cells that call the embedding model
+assert gated == 10, gated    # the cells that call the embedding model
 sub('''    budget.check()
     out = OpenAI(timeout=90, max_retries=2).embeddings.create(model=EMBED_MODEL, input=texts)
     budget.charge(out.usage.prompt_tokens, 0)       # at the chat price ceiling in budget.py: an upper bound

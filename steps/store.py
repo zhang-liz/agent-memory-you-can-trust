@@ -72,6 +72,9 @@ LOAD_CUSTOMER = [
 ]
 
 
+ITEM_NAMES = "CREATE FULLTEXT INDEX FOR (i:Item) ON (i.name)"   # find_items searches item names with it
+
+
 def customer_params(c: dict, t: int) -> dict:
     """Turn one customer from store_data into query parameters. Days ago become epoch ms."""
     people = sorted({f["name"] for f in c["family"]} | {s["person"] for s in c["sizes"]}
@@ -92,6 +95,7 @@ def load_customer(db, c: dict, t: int | None = None):
     params = customer_params(c, t or now_ms())
     for q in LOAD_CUSTOMER:
         g.query(q, params)
+    g.query(ITEM_NAMES)
 
 
 def load_catalog(db, products):

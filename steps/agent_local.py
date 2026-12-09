@@ -16,8 +16,8 @@ import llm
 from agent import (WRITE_TOOLS, call_tool, chat, chat_history, forget_style, like_style, mark_gift,  # noqa: F401
                    my_orders, save_family, save_size, spec, swap_options)
 from llm import model_client
-from memory import (READ_FACTS, Fact, Gifts, When, clear_logs, do_my_gifts, facts_text, fixed_read, memory_note,
-                    profile_text, read_chat, save_message, who, write_after_turn)
+from memory import (READ_FACTS, Fact, Gifts, When, clear_logs, do_my_gifts, facts_text, find_items, fixed_read,
+                    memory_note, profile_text, read_chat, save_message, who, write_after_turn)
 from store import ADMIN, HOST, PORT, READER
 
 PROMPT = """You are the store's shopping assistant for one signed-in customer.
@@ -48,6 +48,7 @@ class Turn:
     reader: object     # the same graph, with the read-only login
     chat_id: str
     message: str       # the customer's own words in this turn
+    find: object = None  # how the swap tool finds an item: the agent's own search (None: find_items)
 
 
 # ---------------------------------------------------------------- the fixed read tools: the read-only login
@@ -77,9 +78,9 @@ def run_turn(agent, chat_id, message):
     yield "read memory", profile
     note = memory_note(agent.graph, chat_id)                       # facts not kept from the last turn, if any
     system = agent.prompt + "\n" + profile + (f"\nMemory note: {note}" if note else "")
-    messages = [{"role": "system", "content": system}, *read_chat(agent.graph, chat_id),
+    messages = [{"role": "system", "content": system}, *agent.history(agent.graph, chat_id),   # the chat so far
                 {"role": "user", "content": message}]
-    turn = Turn(agent.graph, agent.reader, chat_id, message)
+    turn = Turn(agent.graph, agent.reader, chat_id, message, agent.find)
     for _ in range(25):                                            # 2. the model works, one tool call at a time
         reply = agent.model.chat.completions.create(
             model=llm.NAME, messages=messages, tools=[spec(tool) for tool in agent.tools],
@@ -108,6 +109,8 @@ class Agent:
         self.model = model or model_client()
         self.tools = tools or WRITE_TOOLS + READ_TOOLS
         self.prompt = prompt or PROMPT                                             # the rules: PROMPT, or a newer version
+        self.find = find_items          # how it finds an item she names; the agent can learn a better search
+        self.history = read_chat        # how it reads the chat so far; the agent can learn a shorter way
 
     def turn(self, chat_id, message):
         return run_turn(self, chat_id, message)

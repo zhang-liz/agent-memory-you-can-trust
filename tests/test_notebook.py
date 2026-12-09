@@ -231,7 +231,7 @@ plan = cell("emma.explain(FOLLOW_LINKS")
 assert "Node By Index Scan | (i:Item)" in plan and plan.count("Conditional Traverse") == 2, plan
 assert "Label Scan" not in plan, plan
 # the read runs two times: after chat 1 (Chloe wears S) and after chat 3 (the same query, now M)
-reads_ = [i for i, c in enumerate(code) if 'print_rows(emma.ro_query(FOLLOW_LINKS, {"jacket": "i1"}))' in c.source]
+reads_ = [i for i, c in enumerate(code) if 'print_rows(emma.ro_query(FOLLOW_LINKS, {"jacket": jacket_id}))' in c.source]
 assert len(reads_) == 2, reads_
 assert re.search(r"item\s+gift_for\s+size\s*\n\s*Denim Jacket\s+Chloe\s+S\s*$", out[reads_[0]].strip()), out[reads_[0]]
 assert re.search(r"Denim Jacket\s+Chloe\s+M\s*$", out[reads_[1]].strip()), out[reads_[1]]
@@ -286,17 +286,41 @@ assert links and set(links) <= anchors, set(links) - anchors
 assert len(links) == len(anchors - {"contents"}), "a heading has no link in the contents cell"
 
 
-# part 5, "Keep a long chat small": the chart of prompt size turn by turn; with no model it prints the skip line
+# part 5, "Keep a long chat small": with no model a scripted summary stands in, so the chart draws and the agent
+# keeps the summary: one turn in the long chat, its prompt words with the whole chat and with the summary
 SKIP_LINE = "(skipped: this cell needs a model key)"
+import replay  # noqa: E402
 chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
-assert text(chart).strip() == SKIP_LINE, text(chart)
+assert any("image/png" in o.get("data", {}) for o in chart.outputs), text(chart)
+assert cell("long = summary_copy()").strip().startswith("(no model key: a scripted summary)")
+counts = cell("print(\"the whole chat:\", words(read_chat(long, \"chat-6\")), \"words\")")
+assert re.search(r"the whole chat: \d+ words\nsummary \+ last 4 messages: \d+ words", counts), counts
+assert "agent.history = chat_in_prompt" in next(c.source for c in code if "def chat_in_prompt(" in c.source)
+grew = cell("class PromptWords:")
+sizes = [int(n) for n in re.findall(r"^THE (?:WHOLE CHAT|SUMMARY \+ LAST 4): (\d+) words in the prompt$", grew, re.M)]
+assert len(sizes) == 2 and sizes[1] < sizes[0], grew
+assert squash(grew).count(squash(replay.SIDES[replay.LONG_ASK][2][1])) == 2 and literal("class PromptWords:", "LONG_ASK") == replay.LONG_ASK
 # part 4, "Reuse the steps of a run that worked": the runs are saved with no model; the search needs one
 assert re.search(r"^#{2,4} Reuse the steps of a run that worked\b", markdown, re.M), "the lesson heading"
 assert "| Reuse the steps of a run that worked |" in markdown, "its row in its part's lesson table"
 runs_out = cell("SAVE_RUN = ")
 assert runs_out.count("worked ") == 3 and runs_out.count("did not work ") == 1, runs_out
 assert "swap_options" in runs_out and "save_family then save_size" in runs_out, runs_out
-assert cell("FIND_RUN = ").strip() == SKIP_LINE
+found = cell("FIND_RUN = ")           # with no model: the run found by its words, then the first step without and with it
+assert "THE CLOSEST RUN THAT WORKED: 'Can I exchange the gift I bought Chloe?'" in found, found
+assert re.search(r"WITHOUT THE RUN\n\s+tools called: my_orders", found) and re.search(r"WITH THE RUN\n\s+tools called: swap_options", found), found
+assert literal("FIND_RUN = ", "message") == replay.RUN_ASK
+# part 4, "The agent's own steps are memory too": the same question without and with the saved steps, through run_turn
+sides = cell("STEPS_ASK = ")
+assert "swap_options {\"item\": \"denim jacket\"}" in sides.split("WITHOUT THE STEPS")[0], sides
+for _, reply in replay.SIDES[replay.STEPS_ASK][1:]:
+    assert squash(reply[1]) in squash(sides), (reply, sides)
+assert literal("STEPS_ASK = ", "STEPS_ASK") == replay.STEPS_ASK
+# part 5, "Past examples steer the next answer": found by their words with no model, then without and with them
+shots = cell("CLOSE_BY_WORDS = ")
+assert shots.count("- Customer: ") == 2 and "save nothing" in shots, shots
+for _, reply in replay.SIDES[replay.PARTY][1:]:
+    assert squash(reply[1]) in squash(shots), (reply, shots)
 heads4 = [re.sub(r"^#+ ", "", line) for c in nb.cells if c.cell_type == "markdown"
           for line in c.source.splitlines()[:1] if re.match(r"#{2,4} ", line)]
 heads4 = [re.sub(r'\s*<a id="[^"]*"></a>$', "", h) for h in heads4]
@@ -321,6 +345,21 @@ for name, message, _ in behavior.CASES:      # the same five cases and messages 
 assert "graph.ro_query(DISCOUNT)" in lesson[1].source and "scores.ro_query(CHAT_FACTS)" in lesson[2].source
 assert "lesson_copy(emma" in lesson[2].source and "RUNS_PER_CASE = 3" in lesson[1].source
 assert cell('lesson_copy(emma, "user_c1_scores")').strip() == SKIP_LINE
+
+# part 1: 1,000 customer graphs, made with GRAPH.COPY, timed, read, and deleted in the same cell
+scale = cell('names = [f"user_c_scale{n}" for n in range(1, 1001)]')
+assert re.search(r"^1000 customer graphs made in \d+\.\d s$", scale, re.M), scale
+assert re.search(r"one read in user_c_scale500: Gift Card, server [\d.]+ ms, app [\d.]+ ms", scale), scale
+# part 2: the full-text index on item names finds an item with a typo; part 3: the same, through the agent's swap tool
+assert sum('CREATE FULLTEXT INDEX FOR (i:Item) ON (i.name)' in c.source for c in code) == 1, "the index on item names"
+typo = cell('find_items(emma_reader, "denim jackt")')
+assert "the search: %denim% %jackt%" in typo and re.search(r"i1\s+Denim Jacket", typo), typo
+tool = cell('json.dumps({"item": "denim jackt"})')
+assert tool.startswith("Denim Jacket bought in S, a gift for Chloe, who wears M now."), tool
+assert not [c for c in code if '"i1"' in c.source], "no item id typed by hand: find_items finds it by name"
+# parts 5 and 6: the agent object keeps what it learns
+assert cell("def find_by_meaning(").strip() == SKIP_LINE
+assert "agent.find = find_by_meaning" in next(c.source for c in code if "def find_by_meaning(" in c.source)
 
 # the erase, in three cells: her words are in no text or list, and the embedding of a changed text is gone too
 erased = "".join(cell(step) for step in ("erase = erase_copy()                                  # a new copy",

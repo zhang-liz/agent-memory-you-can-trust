@@ -141,7 +141,18 @@ heads = [re.sub(r'\s*<a id="[^"]*"></a>$', "", line) for c in nb.cells if c.cell
 assert [h.split(".")[0] for h in heads[:8]] == [f"## {n}" for n in range(1, 9)], heads
 SKIP_LINE = "(skipped: this cell needs a model on this machine)"
 chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
-assert text(chart).strip() == SKIP_LINE, text(chart)
+assert any("image/png" in o.get("data", {}) for o in chart.outputs), text(chart)   # a scripted summary with no model
+# the search tool: the full-text index on item names, a typo through the agent's swap tool, and no item id typed
+assert re.search(r"i1\s+Denim Jacket", cell('find_items(emma_reader, "denim jackt")'))
+assert cell('json.dumps({"item": "denim jackt"})').startswith("Denim Jacket bought in S, a gift for Chloe, who wears M now.")
+assert not [c for c in code if '"i1"' in c.source], "find_items finds the item id by name"
+# before and after, with no model: both sides print, and the agent keeps the summary (fewer words in the prompt)
+assert "WITHOUT THE STEPS" in cell("STEPS_ASK = ") and "WITH THE STEPS" in cell("STEPS_ASK = ")
+assert re.search(r"WITH THE RUN\n\s+tools called: swap_options", cell("FIND_RUN = "))
+assert "WITHOUT THE EXAMPLES" in cell("CLOSE_BY_WORDS = ") and "WITH THE EXAMPLES" in cell("CLOSE_BY_WORDS = ")
+sizes = [int(n) for n in re.findall(r"^THE (?:WHOLE CHAT|SUMMARY \+ LAST 4): (\d+) words in the prompt$", cell("class PromptWords:"), re.M)]
+assert len(sizes) == 2 and sizes[1] < sizes[0], sizes
+assert re.search(r"^1000 customer graphs made in", cell('names = [f"user_c_scale{n}" for n in range(1, 1001)]'), re.M)
 markdown = "\n".join(c.source for c in nb.cells if c.cell_type == "markdown")
 for lesson in ("Reuse the steps of a run that worked", "Score the agent's memory, three runs per case"):
     assert re.search(rf"^### {re.escape(lesson)}\b", markdown, re.M) and f"| {lesson} |" in markdown, lesson

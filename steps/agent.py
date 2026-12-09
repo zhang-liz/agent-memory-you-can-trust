@@ -45,6 +45,7 @@ class Turn:
     chat_id: str
     message: str       # the customer's own words in this turn
     model: object      # the model client, for ask_memory
+    find: object = None  # how the swap tool finds an item: the agent's own search (None: find_items)
 
 
 # ---------------------------------------------------------------- the write tools: they only stage
@@ -112,7 +113,7 @@ STOCK_IN_SIZE = """MATCH (:Product {sku:$sku})-[s:IN_STOCK]->(:Size {name:$size}
 def swap_options(turn, item: str) -> str:
     """The customer wants to swap or exchange a gift they bought. item: its name in their words,
     e.g. "jacket". Returns who it was for, their size now, stock in that size, and the return window."""
-    found = find_items(turn.reader, item)                       # the newest ordered item with her words
+    found = (turn.find or find_items)(turn.reader, item)        # the item she means, by name, even with a typo
     if not found:
         return f"no {item!r} in the orders; call my_orders to see them"
     rows = read_rows(turn.reader, GIFT_SIZE, {"i": found[0][0]})
@@ -173,9 +174,9 @@ def run_turn(agent, chat_id, message):
     yield "read memory", profile
     note = memory_note(agent.graph, chat_id)                       # facts not kept from the last turn, if any
     system = agent.prompt + "\n" + profile + (f"\nMemory note: {note}" if note else "")
-    messages = [{"role": "system", "content": system}, *read_chat(agent.graph, chat_id),
+    messages = [{"role": "system", "content": system}, *agent.history(agent.graph, chat_id),   # the chat so far
                 {"role": "user", "content": message}]
-    turn = Turn(agent.graph, agent.reader, chat_id, message, agent.model)
+    turn = Turn(agent.graph, agent.reader, chat_id, message, agent.model, agent.find)
     for _ in range(25):                                            # 2. the model works, one tool call at a time
         reply = agent.model.chat.completions.create(
             model=llm.NAME, messages=messages, tools=[spec(tool) for tool in agent.tools],
@@ -204,6 +205,8 @@ class Agent:
         self.model = model or model_client()
         self.tools = tools or WRITE_TOOLS + READ_TOOLS
         self.prompt = prompt or PROMPT                                             # the rules: PROMPT, or a newer version
+        self.find = find_items          # how it finds an item she names; the agent can learn a better search
+        self.history = read_chat        # how it reads the chat so far; the agent can learn a shorter way
 
     def turn(self, chat_id, message):
         return run_turn(self, chat_id, message)

@@ -5,6 +5,9 @@ its loop, the tools, the checks before a save, the stored chat and the write aft
 real ones, so every later step has real state to read. For chat 3 (the swap) it calls the real
 swap_options tool, so the reads are real. With the fixed read tools (steps/agent_local.py) it also
 calls read_facts for chat 4 (a person not in memory) and chat 5 (Chloe's size now and before).
+The lessons that run one message without and with a memory (SIDES) get a scripted reply for each side: the
+side is the one whose system prompt holds the memory's first words. The summary lesson gets a scripted summary.
+Each such reply starts with "(no model key: a scripted ...)".
 Any other chat, or a call to a tool the agent does not have, is skipped with one plain line.
 
     uv run python steps/replay.py chat-1     # put Emma's graph where it is after chat 1
@@ -39,6 +42,30 @@ def script():
 
 SKIPPED = "(skipped: this cell needs a model key)"
 
+# Before and after: one message, without and with a memory in the system prompt. For each lesson: the first words
+# of the memory, then (tool calls, reply) without it and with it. The messages are the ones the notebook cells send.
+STEPS_ASK = "What did you look up for me last time?"
+RUN_ASK = "Chloe needs the jacket I gave her in a bigger size. Can I trade it?"
+PARTY = "I need shoes for my cousin's party on Friday"
+LONG_ASK = "Yes, wrap it for Chloe. When will it all arrive?"
+SCRIPTED = "(no model key: a scripted reply) "
+SIDES = {
+    STEPS_ASK: ("Your tool calls in earlier chats",
+                ([], SCRIPTED + "I have no record of what I looked up for you before."),
+                ([], SCRIPTED + "Last time I checked the swap options for your denim jacket, the gift for Chloe.")),
+    RUN_ASK: ("A past request like this one worked",
+              ([("my_orders", {})], SCRIPTED + "Here are your orders. Which item do you want to trade?"),
+              ([("swap_options", {"item": "jacket"})], SCRIPTED + "Chloe wears M now, and the jacket is in stock in M.")),
+    PARTY: ("Turns like this one",
+            ([], SCRIPTED + "Noted: I saved that you need shoes for your cousin's party on Friday."),
+            ([], SCRIPTED + "I will keep the party in mind for this chat only. What size of shoes do you need?")),
+    LONG_ASK: ("", ([], ""), ([], SCRIPTED + "I will wrap the scarf for Chloe. It all goes to your home, after 6 in the evening.")),
+}  # LONG_ASK: the same reply on both sides (an empty marker is in every prompt); that lesson counts the prompt words
+SUMMARIZE = "Summarize this chat in three short sentences."     # the summary lesson's system prompt starts so
+SUMMARY = ("(no model key: a scripted summary) Emma needs a formal outfit for a wedding on Saturday: the Wool Overcoat "
+           "and an Oxford Shirt, both in M. Send them to her home after 6 in the evening. No gift wrap, and the "
+           "receipt goes in the box.")
+
 
 def scripted_model():
     """A stand-in for the model client, with the same call: .chat.completions.create(...). For Emma's
@@ -55,6 +82,13 @@ def scripted_model():
         last = max(i for i, m in enumerate(messages) if role(m) == "user")
         done = sum(role(m) == "tool" for m in messages[last + 1:])
         thread, calls = by_text.get(messages[last]["content"], (None, None))
+        system = messages[0]["content"] if role(messages[0]) == "system" else ""
+        if system.startswith(SUMMARIZE):
+            calls, side_reply = [], SUMMARY
+        elif messages[last]["content"] in SIDES:     # one message, without or with a memory in the system prompt
+            marker, without, with_ = SIDES[messages[last]["content"]]
+            calls, side_reply = with_ if marker in system else without
+            thread = "side"
         offered = {t["function"]["name"] for t in kw.get("tools") or []}
         if calls and not {name for name, _ in calls} <= offered:
             thread, calls = None, None  # e.g. read_facts, for the agent with ask_memory
@@ -63,8 +97,11 @@ def scripted_model():
             text = SKIPPED
         elif done < len(calls):
             name, args = calls[done]
-            text, tool_calls = None, [{"id": f"call-{done}", "type": "function",
-                                       "function": {"name": name, "arguments": json.dumps(args)}}]
+            text = SCRIPTED.strip() if thread == "side" else None
+            tool_calls = [{"id": f"call-{done}", "type": "function",
+                           "function": {"name": name, "arguments": json.dumps(args)}}]
+        elif system.startswith(SUMMARIZE) or thread == "side":
+            text = side_reply
         elif thread == "chat-3":
             text = "(no model key: a scripted model called the swap tool for this chat; its reads are real)"
         elif thread in ("chat-4", "chat-5"):
