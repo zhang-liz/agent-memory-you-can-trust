@@ -117,4 +117,8 @@ def chat(agent, chat_id, message):
             elif step == "write memory":
                 say("AFTER THE TURN: write memory", "\n".join(memory.promote_report()) or "nothing to write")
     except (Exception, KeyboardInterrupt) as error:
-        print(f"The model did not answer ({type(error).__name__}). Run the cell again.")
+        if str(error).startswith("hard stop"):  # the spend limit in steps/budget.py: a second run stops the same way
+            print(f"The model was not called. The spend limit is reached ({error}).\n"
+                  "To go on, raise LIMIT_USD in steps/budget.py or delete the ledger file.")
+        else:
+            print(f"The model did not answer ({type(error).__name__}). Run the cell again.")
