@@ -50,7 +50,7 @@ def build(path):
             out[section] += (": " if out[section].count("](#") == 1 else " · ") + link
         else:
             out.append(f"- {link}")
-    toc = {"cell_type": "markdown", "metadata": {}, "source": "\n".join(out).splitlines(keepends=True)}
+    toc = {"cell_type": "markdown", "id": "contents", "metadata": {}, "source": "\n".join(out).splitlines(keepends=True)}
     nb["cells"] = cells[:1] + [toc] + cells[1:]
     open(path, "w").write(json.dumps(nb, indent=1, ensure_ascii=False) + "\n")
     return len(heads)

@@ -37,7 +37,7 @@ def text(cell):
 
 
 code = [c for c in nb.cells if c.cell_type == "code"]
-# part 4, "Go deeper", is the take-home part: its lessons reuse names from parts 1-3, so the one-cell checks look at parts 1-3 only
+# parts 4-9 are the take-home lessons: its lessons reuse names from parts 1-3, so the one-cell checks look at parts 1-3 only
 PART4 = next(i for i, c in enumerate(nb.cells) if c.cell_type == "markdown" and c.source.startswith("## 4."))
 core = [c for c in nb.cells[:PART4] if c.cell_type == "code"]
 out = {i: text(c) for i, c in enumerate(code)}
@@ -270,5 +270,23 @@ anchors = set(re.findall(r'<a id="([^"]+)"></a>', "\n".join(c.source for c in nb
 links = re.findall(r"\]\(#([^)]+)\)", toc)
 assert links and set(links) <= anchors, set(links) - anchors
 assert len(links) == len(anchors), "a heading has no link in the contents cell"
+
+
+# part 4, "Keep a long chat small": the chart of prompt size turn by turn; with no model it prints the skip line
+SKIP_LINE = "(skipped: this cell needs a model key)"
+chart = next(c for c in code if "import matplotlib.pyplot as plt" in c.source and "summary_copy()" in c.source)
+assert text(chart).strip() == SKIP_LINE, text(chart)
+# part 4, "Reuse the steps of a run that worked": the runs are saved with no model; the search needs one
+assert re.search(r"^#{2,4} Reuse the steps of a run that worked\b", markdown, re.M), "the lesson heading"
+assert "| Reuse the steps of a run that worked |" in markdown, "its row in the lesson table"
+runs_out = cell("SAVE_RUN = ")
+assert runs_out.count("worked ") == 3 and runs_out.count("did not work ") == 1, runs_out
+assert "swap_options" in runs_out and "save_family then save_size" in runs_out, runs_out
+assert cell("FIND_RUN = ").strip() == SKIP_LINE
+heads4 = [re.sub(r"^#+ ", "", line) for c in nb.cells if c.cell_type == "markdown"
+          for line in c.source.splitlines()[:1] if re.match(r"#{2,4} ", line)]
+heads4 = [re.sub(r'\s*<a id="[^"]*"></a>$', "", h) for h in heads4]
+steps_at = heads4.index("The agent's own steps are memory too")
+assert heads4[steps_at + 1] == "Reuse the steps of a run that worked", heads4[steps_at:steps_at + 2]
 
 print(f"OK: {len(code)} code cells ran with no model; the output is as the webinar shows it")
