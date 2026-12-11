@@ -614,7 +614,7 @@ def memory_note(g, chat_id):
 
 
 SMALL_WORDS = {"a", "an", "and", "the", "my", "i", "for", "of", "to", "in", "on", "with", "it", "is", "at",
-               "by", "bought", "got", "gave"}           # small words: the full-text index keeps none of them
+               "by", "bought", "got", "gave"}           # small words: never in an item name, so one would make the search find nothing
 ITEM_SEARCH = """CALL db.idx.fulltext.queryNodes('Item', $words) YIELD node AS i, score
     MATCH (:Person {me:true})-[:PLACED]->(o:Order)-[:CONTAINS]->(i)
     OPTIONAL MATCH (i)-[:FOR]->(p:Person)
