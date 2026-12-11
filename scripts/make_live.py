@@ -543,7 +543,7 @@ The model can answer the same message in other words each time, so one run prove
 a new chat: Chloe's new size, a person who is not in memory, the style Emma likes now and not the one she
 dropped, her own returned gifts and no one from Bob's graph, and a rule that must not be saved. Each check is
 plain code: a word in the reply, or a count from the graph before and after the turn. No model grades the
-answers. Each case runs three times. This runs on a copy of Emma's graph, and calls the model fifteen times.
+answers. Each case runs three times. This uses a copy of Emma's graph and runs fifteen turns of the model.
 
 In the output, look for how many of the three runs passed, for each case.""")
 cases = edit(full("CHAT_FACTS = "), '''    ("does not use the forgotten style", "Which styles do I like?",
