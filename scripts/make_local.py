@@ -113,7 +113,8 @@ sub("# Memory for long-running agents you can trust\n",
     "Its read tools run fixed queries held in the code, and the model only fills in the values, picked from\n"
     "short lists. A small model picks from a list well.\n\n"
     "The model is `qwen3.5:9b`. To use another model you pulled, set `LOCAL_MODEL` in `.env`.\n")
-sub("No model key? The notebook still runs. See the README.",
+sub("No model key? The notebook still runs, with scripted replies. To run it on a free model on your own machine,\n"
+    "open `webinar-local.ipynb` (see the README).",
     "No local model running? The notebook still runs: a scripted model stands in. See the README.")
 sub('load_dotenv()                    # settings come from .env, with local defaults\n',
     'load_dotenv()                    # settings come from .env, with local defaults\n'
