@@ -63,15 +63,15 @@ PARTS = {
     8: ("What to take to your own agent", None),    # None: the whole picture lit
 }
 
-# The live notebook (webinar-live.ipynb): six parts, each led by a question; the label is the part's plain name.
+# The live notebook (webinar-live.ipynb): six parts, each led by a question; the label is the question.
 LIVE_PARTS = {
-    1: ("Set up FalkorDB", ["db", "graph", "facts", "catalog", "c1"]),
-    2: ("Build the agent", ["s1", "s2", "s3", "flow", "c2", "c3", "chats", "facts", "read", "stage", "write"]),
-    3: ("Talk to it", ["customer", "msg", "s1", "s2", "s3", "flow", "c2", "c3", "facts", "chats", "read", "stage",
-                       "write"]),
-    4: ("Find it", ["s2", "graph", "facts", "indexes", "catalog", "read"]),
-    5: ("Keep the prompt small", ["s1", "s2", "graph", "catalog", "read"]),
-    6: ("Trust it", ["s2", "c1", "c2", "c3", "graph"]),
+    1: ("Where does each customer's memory live?", ["db", "graph", "facts", "catalog", "c1"]),
+    2: ("How does the agent read and write memory?", ["s1", "s2", "s3", "flow", "c2", "c3", "chats", "facts", "read", "stage", "write"]),
+    3: ("Does it remember, across chats and when a fact changes?",
+        ["customer", "msg", "s1", "s2", "s3", "flow", "c2", "c3", "facts", "chats", "read", "stage", "write"]),
+    4: ("How does it find the right fact?", ["s2", "graph", "facts", "indexes", "catalog", "read"]),
+    5: ("How do we keep the prompt small?", ["s1", "s2", "graph", "catalog", "read"]),
+    6: ("Can we trust what it remembers?", ["s2", "c1", "c2", "c3", "graph"]),
 }
 
 ALL = ["customer", "msg", "agent", "s1", "s2", "s3", "flow", "checks", "c1", "c2", "c3", "db", "graph",
@@ -188,8 +188,9 @@ def draw(lit=None, label=None):
         pic.add(f'<text x="30" y="56" font-family="{TITLE_FONT}" font-size="32" font-weight="900" fill="{TEXT}" '
                 f'letter-spacing="1">{escape(a.upper())}<tspan fill="{PINK}">{escape(b.upper())}</tspan></text>')
     else:
-        pic.add(f'<rect x="24" y="22" width="{len(label) * 17 + 36}" height="48" rx="24" fill="{PINK}"/>')
-        pic.add(text(42, 55, label, 28, 700, INK))
+        size = 28 if len(label) <= 46 else 22          # a long question gets a smaller font, to fit the width
+        pic.add(f'<rect x="24" y="22" width="{round(len(label) * (17 if size == 28 else 13.5)) + 36}" height="48" rx="24" fill="{PINK}"/>')
+        pic.add(text(42, 46 + size // 3, label, size, 700, INK))
 
     # the customer
     title, subs = LABELS["customer"]
@@ -295,7 +296,7 @@ def main():
         lit = ALL if lit is None else lit
         jobs.append((f"part_{n}", draw(lit, f"Part {n}: {title}")))
     for n, (title, lit) in LIVE_PARTS.items():
-        jobs.append((f"live_part_{n}", draw(lit, f"Part {n}: {title}")))
+        jobs.append((f"live_part_{n}", draw(lit, f"{n}. {title}")))
     made_png = False
     for name, pic in jobs:
         text_svg = svg(pic, DISPLAY_WIDTH)
