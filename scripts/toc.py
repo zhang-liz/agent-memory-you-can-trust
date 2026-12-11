@@ -19,7 +19,13 @@ BACK = "[Back to contents](#contents)"
 SHORT = {"Set up FalkorDB": "Set up", "Build the agent": "Build", "Use the memory": "Use",
          "What to remember": "Remember", "When to read and write": "Read and write",
          "How to store and find": "Store and find", "How to trust it": "Trust",
-         "What to take to your own agent": "Your agent", "Use FalkorDB with other memory tools": "Other tools"}
+         "What to take to your own agent": "Your agent", "Use FalkorDB with other memory tools": "Other tools",
+         # webinar-live.ipynb: each part is led by a question; the jump bar shows its plain name
+         "Where does each customer's memory live?": "Set up FalkorDB",
+         "How does the agent read and write memory?": "Build the agent",
+         "Does it remember, across chats and when a fact changes?": "Talk to it",
+         "How does it find the right fact?": "Find it", "How do we keep the prompt small?": "Keep the prompt small",
+         "Can we trust what it remembers?": "Trust it", "What we built": "Recap"}
 
 
 def slug(text):

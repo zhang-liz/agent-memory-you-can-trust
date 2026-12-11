@@ -16,8 +16,9 @@ def number(word):
     return NUMBER.get(word.lower())
 
 
-def check_text(nb, n_tools):
-    """The counts the markdown states match the code; each part's lesson table matches its headings."""
+def check_text(nb, n_tools, lesson_parts="[4-7]"):
+    """The counts the markdown states match the code; each part's lesson table matches its headings.
+    lesson_parts: the part numbers that hold lessons, as a regex class; None for a notebook with no lesson tables."""
     cells, code = nb.cells, [c for c in nb.cells if c.cell_type == "code"]
     markdown = "\n".join(c.source for c in cells if c.cell_type == "markdown")
     tools = next(c.source for c in code if "READ_TOOLS = [" in c.source)
@@ -35,7 +36,7 @@ def check_text(nb, n_tools):
     # each part: "N lessons" in its text is the number of its lesson headings (parts 4 to 7 are the lessons)
     parts = [i for i, c in enumerate(cells) if c.cell_type == "markdown" and re.match(r"## \d\.", c.source)]
     for a, b in zip(parts, parts[1:] + [len(cells)]):
-        if not re.match(r"## [4-7]\.", cells[a].source):
+        if lesson_parts is None or not re.match(rf"## {lesson_parts}\.", cells[a].source):
             continue
         heads = [ANCHOR.sub("", line)[4:] for c in cells[a:b] if c.cell_type == "markdown"
                  for line in c.source.splitlines()[:1] if line.startswith("### ")]
@@ -62,8 +63,9 @@ def check_text(nb, n_tools):
 SPLIT_WORDS = r"lesson setup|take-home|take home|\bstart here\b|you can skip|\boptional\b(?![ -]match)"
 
 
-def check_navigation(nb, root):
-    """The big picture at the top; each part ("## " heading): the jump bar under its heading, its picture (on disk)
+def check_navigation(nb, root, pictures="part"):
+    """The big picture at the top; each part ("## " heading): the jump bar under its heading, its picture (on disk,
+    docs/diagrams/<pictures>_N.png)
     and a "where you are" line, and at its end a recap and the link back to the contents. No words that split
     the notebook into live and extra."""
     cells = nb.cells
@@ -88,7 +90,7 @@ def check_navigation(nb, root):
         if a not in numbered:
             continue
         n = int(re.match(r"## (\d+)\.", head).group(1))
-        pic = re.search(r'<img src="(docs/diagrams/part_(\d+)\.png)"', cells[a].source)
+        pic = re.search(rf'<img src="(docs/diagrams/{pictures}_(\d+)\.png)"', cells[a].source)
         assert pic and int(pic.group(2)) == n and (root / pic.group(1)).exists(), f"part {n}: its picture"
         assert "**Where you are:**" in cells[a].source, f"part {n}: the where you are line"
         assert last.source.startswith("**What you built"), f"part {n}: the recap at its end"
@@ -188,6 +190,7 @@ APPROVED = {
     "show.draw": "display code: the picture of a customer's memory",
     "llm.NAME": "a model setting: the model's name, from .env",
     "llm.no_model": "a model setting: whether a model can be called",
+    "llm.local": "a model setting: whether the model server runs on this machine (free: no dollar stop)",
     "replay.scripted_model": "the no-key replay: with no model key, recorded replies play",
     "budget.check": "the ledger of the dollar stop: stop before a call past the limit",
     "budget.charge": "the ledger of the dollar stop: add the cost of a call",

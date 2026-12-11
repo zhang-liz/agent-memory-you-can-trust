@@ -62,7 +62,8 @@ def save_size(turn, person: str, size: Size, quote: str) -> str:
 
 
 def save_family(turn, name: str, role: Role, quote: str) -> str:
-    """Save a person in the customer's life: their first name and role. quote: the exact words."""
+    """Save a person in the customer's life: their first name and role. quote: the exact words.
+    A size this person wears is a separate save_size call."""
     return stage_checked(turn, "family", name, role, quote, new_name=name)
 
 

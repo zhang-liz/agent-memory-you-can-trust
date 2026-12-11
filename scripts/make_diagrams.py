@@ -5,7 +5,8 @@ Pure Python: it writes SVG text. No network, no paid tools. The files go to docs
     python3 scripts/make_diagrams.py              # SVG files only
     uv run --no-project --with resvg-py python scripts/make_diagrams.py   # SVG and PNG copies
 
-To change a name, edit LABELS. To change what a part lights up, edit PARTS.
+To change a name, edit LABELS. To change what a part lights up, edit PARTS (webinar.ipynb, part_N) or
+LIVE_PARTS (webinar-live.ipynb, live_part_N).
 Colors and fonts follow the FalkorDB deck style (dark background, pink #FF66B3 for the key thing).
 Every picture is shown at 900 px wide (DISPLAY_WIDTH), so its smallest text is 16 px on screen.
 """
@@ -60,6 +61,17 @@ PARTS = {
     6: ("How to store and find", ["graph", "facts", "indexes", "catalog", "read"]),
     7: ("How to trust it", ["s2", "c1", "c2", "c3", "graph"]),
     8: ("What to take to your own agent", None),    # None: the whole picture lit
+}
+
+# The live notebook (webinar-live.ipynb): six parts, each led by a question; the label is the part's plain name.
+LIVE_PARTS = {
+    1: ("Set up FalkorDB", ["db", "graph", "facts", "catalog", "c1"]),
+    2: ("Build the agent", ["s1", "s2", "s3", "flow", "c2", "c3", "chats", "facts", "read", "stage", "write"]),
+    3: ("Talk to it", ["customer", "msg", "s1", "s2", "s3", "flow", "c2", "c3", "facts", "chats", "read", "stage",
+                       "write"]),
+    4: ("Find it", ["s2", "graph", "facts", "indexes", "catalog", "read"]),
+    5: ("Keep the prompt small", ["s1", "s2", "graph", "catalog", "read"]),
+    6: ("Trust it", ["s2", "c1", "c2", "c3", "graph"]),
 }
 
 ALL = ["customer", "msg", "agent", "s1", "s2", "s3", "flow", "checks", "c1", "c2", "c3", "db", "graph",
@@ -282,6 +294,8 @@ def main():
     for n, (title, lit) in PARTS.items():
         lit = ALL if lit is None else lit
         jobs.append((f"part_{n}", draw(lit, f"Part {n}: {title}")))
+    for n, (title, lit) in LIVE_PARTS.items():
+        jobs.append((f"live_part_{n}", draw(lit, f"Part {n}: {title}")))
     made_png = False
     for name, pic in jobs:
         text_svg = svg(pic, DISPLAY_WIDTH)

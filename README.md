@@ -20,7 +20,20 @@ uv sync
 uv run verify.py              # checks the setup and loads the demo data
 ```
 
-Then open the notebook from the webinar and run the cells in order, one at a time:
+Then open the live notebook from the webinar and run the cells in order, one at a time:
+
+```bash
+uv run --group notebook jupyter lab webinar-live.ipynb
+```
+
+`webinar-live.ipynb` is the live notebook: six parts, each led by one question. Where does each customer's
+memory live? How does the agent read and write memory? Does it remember, across chats and when a fact changes?
+How does it find the right fact? How do we keep the prompt small? Can we trust what it remembers? Each part
+opens with its picture, a bar of links to every other part and a "where you are" line, and ends with a recap and
+the question of the next part. Its agent reads memory with fixed read tools (`read_facts`, `my_gifts`), the same
+agent as `webinar-local.ipynb`.
+
+`webinar.ipynb` is the full notebook, with every lesson:
 
 ```bash
 uv run --group notebook jupyter lab webinar.ipynb
@@ -34,7 +47,7 @@ The notebook runs with no key. The three `chat(...)` cells call the model when `
 key, a scripted model runs in the same agent: chat 1, chat 2 and the swap in chat 3 make their tool
 calls through the same tools and the same write path.
 
-The notebook is the whole live webinar, in eight parts. It opens with a short overview and the big picture of
+The full notebook has eight parts. It opens with a short overview and the big picture of
 what we build. Each part opens with that picture, its own boxes in pink, a bar of links to every other part,
 and a "where you are" line; it ends with a short recap. Parts 1 to 3 build the agent and run it: set up
 FalkorDB (connect, one graph per customer, Cypher in one minute, the data model, the store's data, the
@@ -88,7 +101,8 @@ OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=qwen3.5:9b
 
 | File | What it shows |
 |---|---|
-| `webinar.ipynb` | The live notebook from the webinar. The code is in the cells: FalkorDB client calls and Cypher, then the agent itself in plain Python (the prompt, the tools, the checks, the write after a turn, the loop). No agent framework. From `steps/` it uses only the picture, the demo data, the model settings, the no-key replay and the ledger of the dollar stop |
+| `webinar-live.ipynb` | The live notebook from the webinar: six parts, each led by a question, about 50 code cells. Built from `webinar.ipynb` by `scripts/make_live.py`, with the agent of `steps/agent_local.py`. Checked by `tests/test_notebook_live.py` |
+| `webinar.ipynb` | The full notebook, with every lesson. The code is in the cells: FalkorDB client calls and Cypher, then the agent itself in plain Python (the prompt, the tools, the checks, the write after a turn, the loop). No agent framework. From `steps/` it uses only the picture, the demo data, the model settings, the no-key replay and the ledger of the dollar stop |
 | `steps/replay.py` | The model's stand-in when there is no model key: a scripted model, in the real agent, makes chat 1 and chat 2's saves through the real tools and write path. It also plays both sides of the lessons that run one message without and with a memory, and a summary, each marked as scripted. `uv run python steps/replay.py chat-2` puts Emma's graph where it is after chat 2 |
 | `webinar-local.ipynb` | The same notebook for a free local model: fixed read tools (`read_facts`, `my_gifts`) in place of `ask_memory`. Checked by `tests/test_notebook_local.py` |
 | `steps/agent_local.py` | The agent of `webinar-local.ipynb`: the same write tools and loop as `steps/agent.py`, and read tools that run fixed queries from `steps/memory.py` (`READ_FACTS`, `GIFTS`); the model fills only the values |
@@ -104,10 +118,11 @@ OPENAI_BASE_URL=http://localhost:11434/v1 OPENAI_API_KEY=ollama MODEL=qwen3.5:9b
 | `verify.py` | Checks the setup and loads the demo data |
 | `scripts_make_store.py`, `scripts_load_store.py` | Make the store data, then load the catalog and customers 1 to 4 |
 | `scripts/make_local.py` | Builds `webinar-local.ipynb` from `webinar.ipynb` |
+| `scripts/make_live.py` | Builds `webinar-live.ipynb` from `webinar.ipynb`; then run `python3 scripts/toc.py webinar-live.ipynb` |
 | `scripts/toc.py` | Writes the contents cell at the top of a notebook, the jump bar under each part's heading and the link back at its end; run it after a heading changes |
 | `scripts/make_diagrams.py` | Makes the big picture and the picture of each part in `docs/diagrams/` (SVG, and PNG with `uv run --no-project --with resvg-py python scripts/make_diagrams.py`) |
 | `docker-compose.yml`, `users.acl` | FalkorDB 6.2.1 with two logins: the app's and the read-only one |
-| `docs/diagrams/` | The pictures in the notebook: `big_picture` at the top, `part_1` to `part_8` at the start of each part |
+| `docs/diagrams/` | The pictures in the notebook: `big_picture` at the top, `part_1` to `part_8` at the start of each part of `webinar.ipynb`, `live_part_1` to `live_part_6` for `webinar-live.ipynb` |
 | `steps/6_evals.py` | Memory evals as Cypher checks, and the real `CREATE` bug that breaks one |
 | `steps/7_behavior_evals.py` | Behavior checks on the agent's replies |
 | `steps/5_multi_agent.py` | Only the supervisor stages; promote is the one writer; the returns subagent only reads (no model needed) |
