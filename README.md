@@ -17,6 +17,8 @@ One notebook that builds an agent memory for a sales team, step by step:
 | 9 | Testing the memory |
 
 Each step adds a few nodes and links, then redraws the schema so you can watch the graph grow.
+[`helpers.py`](helpers.py) holds the plumbing: the model clients, the stored answers used when
+no model is connected, and the drawings.
 All companies and people in it are made up.
 
 ## Run it
