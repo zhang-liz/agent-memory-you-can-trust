@@ -3,9 +3,9 @@
 One notebook that builds the memory for a CRM agent, step by step:
 [`memory-for-long-running-agents.ipynb`](memory-for-long-running-agents.ipynb).
 
-![The memory after Step 1 in the FalkorDB browser: Dana's point-of-contact link ended, Sam's is current](images/falkordb-browser-step1.gif)
+![The whole memory after the notebook, in the FalkorDB browser: 71 nodes and 102 links](images/falkordb-browser-full-graph.gif)
 
-*The memory after Step 1, in the FalkorDB browser. Dana's link has an end date and stays as history. Sam's link has none: he is the point of contact now.*
+*The whole memory after the notebook, in the FalkorDB browser: 71 nodes, 102 links, 12 kinds of nodes and 16 kinds of links.*
 
 | Step | What it adds |
 |---|---|
