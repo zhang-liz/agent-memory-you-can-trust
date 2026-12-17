@@ -13,6 +13,7 @@ import re
 import anthropic
 import ollama
 import pandas as pd
+from falkordb import FalkorDB
 from openai import OpenAI
 from pathlib import Path
 
@@ -111,6 +112,58 @@ def available(provider):
     if provider == "anthropic":
         return "ANTHROPIC_API_KEY" in os.environ
     return False
+
+
+KEY_NAMES = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+DOCKER_COMMAND = "docker run -p 6379:6379 -p 3000:3000 -it --rm falkordb/falkordb:latest"
+
+
+def check_ready(provider, falkordb_host, falkordb_port, chat_models, embed_models):
+    """Check everything the notebook needs before it starts. Stop with a fix if something is wrong."""
+    problems = []
+
+    # 1. FalkorDB is running and answers
+    try:
+        FalkorDB(host=falkordb_host, port=falkordb_port).connection.ping()
+        print(f"OK    FalkorDB answers at {falkordb_host}:{falkordb_port}")
+    except Exception as error:
+        problems.append(f"FalkorDB does not answer at {falkordb_host}:{falkordb_port} ({error}).\n"
+                        f"      Start it in a terminal: {DOCKER_COMMAND}")
+
+    # 2. The chat model you picked
+    if provider in KEY_NAMES:
+        key_name = KEY_NAMES[provider]
+        if key_name not in os.environ:
+            if _load_saved_answers():
+                print(f"OK    No {key_name}: the notebook reuses answers saved from a real run")
+            else:
+                print(f"OK    No {key_name}: the notebook uses sample answers instead of {provider}")
+        else:
+            try:
+                client(provider).models.list()       # free: lists models, makes no answer
+                print(f"OK    Your {key_name} works")
+            except Exception as error:
+                del os.environ[key_name]             # so the key box appears again
+                problems.append(f"{provider} refused your {key_name} ({type(error).__name__}).\n"
+                                f"      Run the API key cell again and paste a working key, or press Enter to skip.")
+    elif provider == "ollama":
+        try:
+            pulled = [model.model for model in ollama.list().models]
+            print("OK    Ollama is running")
+            for model in (chat_models["ollama"], embed_models["ollama"]):
+                if any(name.split(":latest")[0] == model.split(":latest")[0] for name in pulled):
+                    print(f"OK    Ollama has {model}")
+                else:
+                    problems.append(f"Ollama does not have {model}. In a terminal: ollama pull {model}")
+        except Exception:
+            problems.append("Ollama is not running. Open the Ollama app (https://ollama.com), then run this cell again.")
+    else:
+        problems.append(f'PROVIDER is "{provider}". Use "openai", "anthropic" or "ollama".')
+
+    if problems:
+        message = "\n".join(f"FIX   {problem}" for problem in problems)
+        raise RuntimeError("Not ready yet. Fix these, then run this cell again:\n" + message)
+    print("Everything is ready.")
 
 
 def client(provider):

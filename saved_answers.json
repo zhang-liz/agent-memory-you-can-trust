@@ -1,0 +1,233 @@
+{
+  "answers": {
+    "4378c29d57b6d995": {
+      "facts": [
+        {
+          "link": "POC_FOR",
+          "person": "Dana Reyes",
+          "company": null,
+          "role": null,
+          "change": "end",
+          "date": "2026-12-01"
+        },
+        {
+          "link": "POC_FOR",
+          "person": "Sam Lee",
+          "company": null,
+          "role": null,
+          "change": "start",
+          "date": "2026-12-01"
+        },
+        {
+          "link": "WORKS_AT",
+          "person": "Sam Lee",
+          "company": "Northwind",
+          "role": "Director of Data",
+          "change": "start",
+          "date": null
+        }
+      ]
+    },
+    "640cee2c0380a664": {
+      "decisions": [
+        {
+          "fact": "N1",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        },
+        {
+          "fact": "N2",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        },
+        {
+          "fact": "N3",
+          "outcome": "new",
+          "old_facts": []
+        }
+      ]
+    },
+    "99a19ec2bf3786ba": "Talk to **Sam Lee, Director of Data at Northwind**, about the renewal.\n\nSam took over from Dana Reyes as the primary point of contact for the Northwind platform deal on December 1, 2026.\n\n**Source:** Check-in call note dated 2026-12-01.\n\nSam is the current point of contact, although the notes don't explicitly confirm who has renewal approval authority.",
+    "70cd32d9ba7be898": {
+      "facts": [
+        {
+          "link": "WORKS_AT",
+          "person": "Dana Reyes",
+          "company": "Brightline",
+          "role": "VP of Sales",
+          "change": "start",
+          "date": null
+        }
+      ]
+    },
+    "2a97f89c9f33c7c0": {
+      "decisions": [
+        {
+          "fact": "N1",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        }
+      ]
+    },
+    "af2f2df635e798f5": {
+      "facts": [
+        {
+          "link": "WORKS_AT",
+          "person": "Ava Stone",
+          "company": "Quarry Labs",
+          "role": "Head of IT",
+          "change": "start",
+          "date": null
+        },
+        {
+          "link": "POC_FOR",
+          "person": "Ava Stone",
+          "company": null,
+          "role": null,
+          "change": "start",
+          "date": null
+        }
+      ]
+    },
+    "636441808c0014d5": {
+      "decisions": [
+        {
+          "fact": "N1",
+          "outcome": "new",
+          "old_facts": []
+        },
+        {
+          "fact": "N2",
+          "outcome": "new",
+          "old_facts": []
+        }
+      ]
+    },
+    "013faddaab676670": {
+      "facts": []
+    },
+    "43e91f1f779c8f6f": {
+      "facts": [
+        {
+          "link": "WORKS_AT",
+          "person": "Ben Ortiz",
+          "company": "Quarry Labs",
+          "role": "IT manager",
+          "change": "start",
+          "date": null
+        },
+        {
+          "link": "POC_FOR",
+          "person": "Ava Stone",
+          "company": null,
+          "role": null,
+          "change": "end",
+          "date": null
+        },
+        {
+          "link": "POC_FOR",
+          "person": "Ben Ortiz",
+          "company": null,
+          "role": null,
+          "change": "start",
+          "date": null
+        }
+      ]
+    },
+    "b42fdbe32b682278": {
+      "decisions": [
+        {
+          "fact": "N1",
+          "outcome": "new",
+          "old_facts": []
+        },
+        {
+          "fact": "N2",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        },
+        {
+          "fact": "N3",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        }
+      ]
+    },
+    "67e149594027548c": {
+      "facts": [
+        {
+          "link": "WORKS_AT",
+          "person": "Ava Stone",
+          "company": "Fernway",
+          "role": "Head of IT",
+          "change": "start",
+          "date": null
+        }
+      ]
+    },
+    "ab0a10e146c6ab4d": {
+      "decisions": [
+        {
+          "fact": "N1",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        }
+      ]
+    },
+    "8c7f733068e1804f": {
+      "decisions": [
+        {
+          "fact": "N1",
+          "outcome": "new",
+          "old_facts": []
+        },
+        {
+          "fact": "N2",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        },
+        {
+          "fact": "N3",
+          "outcome": "replaces",
+          "old_facts": [
+            "M1"
+          ]
+        }
+      ]
+    },
+    "d5d06193c66bbd27": {
+      "cypher": "MATCH (person:Person)-[poc:POC_FOR]->(deal:Deal)-[:FOR]->(company:Company), (note:Activity) WHERE toLower(company.name) = 'northwind' AND toLower(deal.name) CONTAINS 'platform' AND poc.valid_until IS NULL AND note.id = poc.source RETURN person.name AS current_point_of_contact, deal.name AS deal_name, note.id AS note_id, note.date AS note_date, note.text AS note_text LIMIT 50"
+    },
+    "b6d341737c8d3a88": {
+      "cypher": "MATCH (person:Person)-[:POC_FOR]->(wonDeal:Deal)-[:FOR]->(previousCompany:Company)\nMATCH (person)-[employment:WORKS_AT]->(currentCompany:Company)<-[:FOR]-(openDeal:Deal)\nWHERE wonDeal.outcome = 'won'\n  AND employment.valid_until IS NULL\n  AND currentCompany <> previousCompany\n  AND openDeal.outcome IS NULL\nRETURN DISTINCT person.name AS personName,\n       person.title AS personTitle,\n       previousCompany.name AS previousCompany,\n       wonDeal.name AS wonDeal,\n       currentCompany.name AS currentCompany,\n       openDeal.name AS openDeal\nORDER BY personName, currentCompany, openDeal\nLIMIT 50"
+    },
+    "2e9226a2f8e1481d": {
+      "cypher": "MATCH (teammate:Person)-[:OWNS]->(deal:Deal)<-[:POC_FOR]-(contact:Person), (contact)-[former:WORKS_AT]->(company:Company)<-[current:WORKS_AT]-(employee:Person)\nWHERE teammate.internal = true\n  AND deal.outcome = 'won'\n  AND company.name = 'Halcyon Health'\n  AND former.valid_until IS NOT NULL\n  AND current.valid_until IS NULL\n  AND current.valid_from < former.valid_until\n  AND contact <> employee\nRETURN DISTINCT teammate.name AS teammate, deal.name AS won_deal, contact.name AS introduction_contact, employee.name AS halcyon_employee, employee.title AS employee_title, former.valid_from AS contact_started, former.valid_until AS contact_left, current.valid_from AS employee_started\nORDER BY teammate, introduction_contact, halcyon_employee\nLIMIT 50"
+    },
+    "fff294d9ce04039a": {
+      "cypher": "MATCH (wonDeal:Deal {outcome: 'won'})-[:FOR]->(customer:Company)-[:PART_OF]->(parent:Company)<-[:PART_OF]-(sister:Company)\nWHERE sister <> customer\nWITH DISTINCT sister, parent, customer\nOPTIONAL MATCH (sisterWonDeal:Deal {outcome: 'won'})-[:FOR]->(sister)\nWITH sister, parent, collect(DISTINCT customer.name) AS customer_companies, count(DISTINCT sisterWonDeal) AS won_deals\nWHERE won_deals = 0\nOPTIONAL MATCH (sister)<-[employment:WORKS_AT]-(person:Person)<-[:INVOLVES]-(note:Activity)\nWHERE employment.valid_until IS NULL AND person.internal = false\nRETURN sister.name AS sister_company, parent.name AS parent_company, customer_companies, person.name AS contact_name, person.title AS contact_title, count(DISTINCT note) AS activity_count, max(note.date) AS last_contact_date\nORDER BY sister_company, last_contact_date DESC\nLIMIT 50"
+    },
+    "1e1b96d898711697": {
+      "cypher": "MATCH (deal:Deal)-[:FOR]->(company:Company), (deal)-[comparison:COMPARING_WITH]->(competitor:Competitor)\nWHERE toLower(company.name) CONTAINS 'brightline' AND toLower(deal.name) CONTAINS 'platform' AND comparison.valid_until IS NULL\nWITH DISTINCT competitor\nMATCH (competitor)<-[:COMPARING_WITH]-(wonDeal:Deal)<-[:ON]-(play:Play)\nWHERE wonDeal.outcome = 'won'\nRETURN competitor.name AS competitor, play.type AS playType, count(DISTINCT wonDeal) AS wins\nORDER BY wins DESC, playType ASC\nLIMIT 50"
+    },
+    "792f58ab72a3fdc3": {
+      "cypher": "MATCH (decision:Decision)-[:CHOSE]->(person:Person {name: 'Dana Park'})\nOPTIONAL MATCH (decision)-[:ABOUT]->(deal:Deal)\nWITH decision, person, deal, toLower(coalesce(decision.question, '') + ' ' + coalesce(decision.answer, '') + ' ' + coalesce(deal.name, '')) AS context\nWHERE context CONTAINS 'renew' AND context CONTAINS 'pric'\nOPTIONAL MATCH (decision)-[:BASED_ON]->(note:Activity)\nRETURN decision.id AS decision_id, decision.agent AS agent, decision.at AS decision_date, deal.name AS deal, person.name AS recipient, decision.question AS question, decision.answer AS rationale, decision.steps AS reasoning_steps, collect(DISTINCT {id: note.id, date: note.date, source: note.source, kind: note.kind, text: note.text}) AS source_notes\nORDER BY decision_date DESC\nLIMIT 50"
+    }
+  },
+  "model": "gpt-6.3-astra",
+  "date": "2026-12-17"
+}

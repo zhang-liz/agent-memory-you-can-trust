@@ -53,8 +53,10 @@ You need [Docker](https://www.docker.com/products/docker-desktop/) and Python.
    ```
 
 4. Run the cells from the top. A cell in Step 0 installs the Python packages. Then pick your
-   model from the list (OpenAI, Claude, or Qwen on your own computer) and paste your API key
-   in the box that appears. The key is hidden and never saved in the notebook.
+   model: type `openai`, `anthropic` (Claude) or `ollama` (Qwen on your own computer) in one
+   line, and paste your API key in the box that appears. The key is hidden and never saved in the
+   notebook. Then a check cell makes sure FalkorDB and your model are ready, and tells you how to
+   fix anything that is missing.
 
 For Qwen, get the models with [Ollama](https://ollama.com) first:
 
