@@ -1,7 +1,7 @@
-# Sales agent memory on FalkorDB
+# How to Build Memory for Long-Running Agents You Can Trust
 
-One notebook that builds an agent memory for a sales team, step by step:
-[`Sales agent memory on FalkorDB.ipynb`](Sales%20agent%20memory%20on%20FalkorDB.ipynb).
+One notebook that builds the memory for a CRM agent, step by step:
+[`memory-for-long-running-agents.ipynb`](memory-for-long-running-agents.ipynb).
 
 | Step | What it adds |
 |---|---|
@@ -21,34 +21,45 @@ Each step adds a few nodes and links, then redraws the schema so you can watch t
 no model is connected, and the drawings.
 All companies and people in it are made up.
 
+The notebook is saved with the results of a real run with OpenAI, so you can read every
+answer on GitHub before you run it yourself.
+
 ## Run it
 
-1. Start FalkorDB. The browser view is at http://localhost:3000.
+You need [Docker](https://www.docker.com/products/docker-desktop/) and Python.
+
+1. Get the code.
+
+   ```bash
+   git clone https://github.com/zhang-liz/agent-memory-you-can-trust.git
+   cd agent-memory-you-can-trust
+   ```
+
+2. Start FalkorDB. The browser view is at http://localhost:3000.
 
    ```bash
    docker run -p 6379:6379 -p 3000:3000 -it --rm falkordb/falkordb:latest
    ```
 
-2. Set your OpenAI key, then start Jupyter and open the notebook.
+3. Start Jupyter and open the notebook.
 
    ```bash
-   export OPENAI_API_KEY="your key"
    pip install jupyterlab
-   jupyter lab "Sales agent memory on FalkorDB.ipynb"
+   jupyter lab memory-for-long-running-agents.ipynb
    ```
 
-3. Run the cells from the top. A cell in Step 0 installs the Python packages.
+4. Run the cells from the top. A cell in Step 0 installs the Python packages. Then pick your
+   model from the list (OpenAI, Claude, or Qwen on your own computer) and paste your API key
+   in the box that appears. The key is hidden and never saved in the notebook.
 
-To pick another model, edit the Settings cell: `PROVIDER = "anthropic"` for Claude, or
-`PROVIDER = "ollama"` and `EMBED_PROVIDER = "ollama"` for Qwen on your own computer:
+For Qwen, get the models with [Ollama](https://ollama.com) first:
 
 ```bash
 ollama pull qwen3.5:9b
 ollama pull nomic-embed-text
 ```
 
-With no key and no FalkorDB server, the notebook still runs: it uses FalkorDBLite (FalkorDB
-inside Python) and stored sample answers.
+With no key, the notebook still runs on stored sample answers. FalkorDB must be running (step 2).
 
 ## License
 
