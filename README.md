@@ -3,6 +3,10 @@
 One notebook that builds the memory for a CRM agent, step by step:
 [`memory-for-long-running-agents.ipynb`](memory-for-long-running-agents.ipynb).
 
+![The memory after Step 1 in the FalkorDB browser: Dana's point-of-contact link ended, Sam's is current](images/falkordb-browser-step1.gif)
+
+*The memory after Step 1, in the FalkorDB browser. Dana's link has an end date and stays as history. Sam's link has none: he is the point of contact now.*
+
 | Step | What it adds |
 |---|---|
 | 0 | Setup: FalkorDB locally, and a model you can switch (local Qwen, OpenAI or Claude) |
